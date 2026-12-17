@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 import { AuditoriaModule } from './auditoria/auditoria.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { ChavesModule } from './chaves/chaves.module.js';
 import { criarValidationPipe } from './common/erros/erro-validacao.js';
 import { FiltroExcecoes } from './common/erros/filtro-excecoes.js';
 import { validateEnv } from './config/env.validation.js';
@@ -20,6 +21,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     AuthModule,
     PessoasModule,
     UsuariosModule,
+    ChavesModule,
   ],
   controllers: [HealthController],
   providers: [

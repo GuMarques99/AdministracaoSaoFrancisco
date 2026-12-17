@@ -185,7 +185,12 @@ erDiagram
 ### Chaves
 - **`molhos`**: o molho e o seu dono (a pessoa com quem o molho fica).
 - **`chaves`**: as chaves do molho e o que cada uma abre.
-- **`emprestimos_chave`**: empréstimo de um **molho inteiro ou de uma chave avulsa**, nunca os dois (`CHECK`). Um índice único parcial impede dois empréstimos em aberto do mesmo molho ou da mesma chave. Emprestar uma chave cujo molho está emprestado é uma regra do serviço (Fase 2).
+- **`emprestimos_chave`**: empréstimo de um **molho inteiro ou de uma chave avulsa**, nunca os dois (`CHECK`). Um índice único parcial impede dois empréstimos em aberto do mesmo molho ou da mesma chave. As demais regras ficam no serviço, que trava o molho durante a operação:
+  - com o molho emprestado, nenhuma chave dele sai avulsa; com uma chave avulsa fora, o molho pode sair sem ela;
+  - molho, chave ou pessoa excluídos não entram em empréstimos novos;
+  - não se exclui um molho ou uma chave com empréstimo em aberto.
+- **Onde está o molho** não é gravado: é quem pegou emprestado ou, se ele não está emprestado, o dono.
+- **Acesso:** `ADMIN` cadastra molhos e chaves; `ADMIN` e `OPERADOR` consultam, emprestam e registram devoluções.
 
 ### Dispensa
 - **`itens_catalogo`**: catálogo fechado de itens, cada um com a sua unidade base.

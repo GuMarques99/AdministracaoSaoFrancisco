@@ -117,7 +117,8 @@ Detalhamento (colunas, constraints, diagrama e cálculo dos saldos): [modelo-dad
 Decisões tomadas na modelagem (16/12/2026):
 - **Papéis:** `ADMIN` gerencia cadastros; `OPERADOR` registra o dia a dia.
 - **Dono do molho:** uma **pessoa** (cadastro de pessoas), não um usuário do sistema.
-- **Empréstimo de chaves:** de um **molho inteiro ou de uma chave avulsa**.
+- **Empréstimo de chaves:** de um **molho inteiro ou de uma chave avulsa**. Com uma chave avulsa fora, o molho pode sair sem ela; com o molho fora, nenhuma chave dele sai avulsa. Decidido em 17/12/2026.
+- **Cadastro de molhos e chaves:** só `ADMIN`. `OPERADOR` consulta, empresta e registra devoluções. Decidido em 17/12/2026.
 - **Patrimônio com quantidade:** ex.: *Cadeira plástica* com 50 unidades, das quais se emprestam 10. Itens únicos têm quantidade 1.
 - **Unidades com grandeza:** além das conversões por item (4.1), unidades da mesma grandeza convertem entre si por um fator fixo (`500 g` → `0,5 kg`; `1 dúzia` → `12 un`). Embalagens (pacote, caixa) continuam dependendo do item.
 - **Saldos calculados**, não gravados: estoque físico = entradas − baixas; disponível = físico − reservas ativas.

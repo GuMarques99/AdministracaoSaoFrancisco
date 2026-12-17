@@ -2,7 +2,7 @@ import { Injectable, PipeTransform } from '@nestjs/common';
 import { ErroValidacao } from './erros/erro-validacao.js';
 
 /** Maior valor da coluna `integer` do Postgres. */
-const ID_MAXIMO = 2_147_483_647;
+export const ID_MAXIMO = 2_147_483_647;
 
 /**
  * Converte o :id da rota em número. Ao contrário do ParseIntPipe, também
