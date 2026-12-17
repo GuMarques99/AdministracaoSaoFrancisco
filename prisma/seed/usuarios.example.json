@@ -1,0 +1,5 @@
+[
+  { "nome": "Admin Exemplo", "telefone": "5511900000001", "papel": "ADMIN" },
+  { "nome": "Operador Exemplo 1", "telefone": "5511900000002", "papel": "OPERADOR" },
+  { "nome": "Operador Exemplo 2", "telefone": "5511900000003", "papel": "OPERADOR" }
+]

@@ -1,11 +1,434 @@
-// Schema do banco. Os modelos (tabelas) entram na Fase 1 (issue #3).
-// Docs: https://pris.ly/d/prisma-schema
+// Schema do banco. Descrição das tabelas e regras: Docs/modelo-dados.md
+// Convenções:
+//   - Models em PascalCase singular; tabelas em snake_case plural (@@map).
+//   - Campos em camelCase; colunas em snake_case (@map).
+//   - Quantidades da dispensa em Decimal(12,3), sempre na unidade base do item.
+//   - Cadastros não são apagados: usam `ativo = false` (preserva o histórico).
+//   - CHECK constraints ficam nas migrations (o Prisma não as representa aqui).
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+// =====================================================================
+// Enums
+// =====================================================================
+
+enum PapelUsuario {
+  ADMIN // gerencia cadastros (usuários, catálogo, unidades)
+  OPERADOR // registra o dia a dia (empréstimos, entradas, baixas)
+
+  @@map("papel_usuario")
+}
+
+enum CanalOrigem {
+  API
+  TELEGRAM
+  SISTEMA // jobs e seed
+
+  @@map("canal_origem")
+}
+
+enum AcaoAuditoria {
+  CRIAR
+  ATUALIZAR
+  EXCLUIR
+
+  @@map("acao_auditoria")
+}
+
+enum GrandezaUnidade {
+  CONTAGEM // un, dúzia
+  MASSA // kg, g
+  VOLUME // L, mL
+  EMBALAGEM // pacote, caixa: o tamanho depende do item (item_conversoes)
+
+  @@map("grandeza_unidade")
+}
+
+enum TipoMovimentacao {
+  ENTRADA // aumenta o estoque físico
+  BAIXA // diminui o estoque físico
+  RESERVA // só registro: o saldo reservado vem da tabela reservas
+  LIBERACAO // só registro: reserva devolvida ao disponível
+
+  @@map("tipo_movimentacao")
+}
+
+enum StatusLista {
+  ABERTA
+  ENCERRADA
+  CANCELADA
+
+  @@map("status_lista")
+}
+
+enum StatusReserva {
+  ATIVA
+  CONSUMIDA // virou baixa no encerramento da lista
+  LIBERADA // voltou para o disponível
+
+  @@map("status_reserva")
+}
+
+enum CategoriaPatrimonio {
+  EQUIPAMENTO
+  MOVEL
+  UTENSILIO
+  OUTRO
+
+  @@map("categoria_patrimonio")
+}
+
+// =====================================================================
+// Acesso
+// =====================================================================
+
+model Usuario {
+  id           Int          @id @default(autoincrement())
+  nome         String       @db.VarChar(100)
+  // Só dígitos, com DDI e DDD (ex.: 5511999999999). Usado para vincular o
+  // contato compartilhado no Telegram ao cadastro.
+  telefone     String?      @unique @db.VarChar(15)
+  telegramId   BigInt?      @unique @map("telegram_id")
+  papel        PapelUsuario @default(OPERADOR)
+  ativo        Boolean      @default(true)
+  criadoEm     DateTime     @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm DateTime     @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  auditorias                  Auditoria[]
+  emprestimosChaveRegistrados EmprestimoChave[]     @relation("EmprestimoChaveRegistradoPor")
+  emprestimosChaveDevolvidos  EmprestimoChave[]     @relation("EmprestimoChaveDevolucaoRegistradaPor")
+  emprestimosItemRegistrados  EmprestimoItem[]      @relation("EmprestimoItemRegistradoPor")
+  emprestimosItemDevolvidos   EmprestimoItem[]      @relation("EmprestimoItemDevolucaoRegistradaPor")
+  movimentacoes               MovimentacaoEstoque[]
+  listasCriadas               Lista[]               @relation("ListaCriadaPor")
+  listasEncerradas            Lista[]               @relation("ListaEncerradaPor")
+  reservas                    Reserva[]
+
+  @@map("usuarios")
+}
+
+model Auditoria {
+  id         BigInt        @id @default(autoincrement())
+  usuarioId  Int?          @map("usuario_id") // null = ação do sistema
+  canal      CanalOrigem
+  acao       AcaoAuditoria
+  entidade   String        @db.VarChar(50) // nome da tabela
+  entidadeId String        @map("entidade_id") @db.VarChar(50)
+  dados      Json? // { antes, depois }
+  criadoEm   DateTime      @default(now()) @map("criado_em") @db.Timestamptz(3)
+
+  usuario Usuario? @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([entidade, entidadeId])
+  @@index([usuarioId])
+  @@index([criadoEm])
+  @@map("auditoria")
+}
+
+// =====================================================================
+// Pessoas (quem recebe empréstimos ou é dono de molho; não usa o sistema)
+// =====================================================================
+
+model Pessoa {
+  id           Int      @id @default(autoincrement())
+  nome         String   @db.VarChar(100)
+  telefone     String   @db.VarChar(15) // só dígitos, com DDI e DDD
+  observacao   String?
+  ativo        Boolean  @default(true)
+  criadoEm     DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  molhos           Molho[]
+  emprestimosChave EmprestimoChave[]
+  emprestimosItem  EmprestimoItem[]
+
+  @@index([nome])
+  @@map("pessoas")
+}
+
+// =====================================================================
+// Unidades de medida
+// =====================================================================
+
+model Unidade {
+  id          Int             @id @default(autoincrement())
+  nome        String          @unique @db.VarChar(50) // ex.: Quilograma
+  sigla       String          @unique @db.VarChar(10) // ex.: kg
+  grandeza    GrandezaUnidade
+  // Fator para a unidade padrão da grandeza (kg, L, un). Ex.: g = 0.001,
+  // dúzia = 12. Nulo para EMBALAGEM, que depende do item.
+  fatorPadrao Decimal?        @map("fator_padrao") @db.Decimal(12, 6)
+
+  apelidos      UnidadeApelido[]
+  itensBase     ItemCatalogo[]
+  conversoes    ItemConversao[]
+  movimentacoes MovimentacaoEstoque[]
+
+  @@map("unidades")
+}
+
+model UnidadeApelido {
+  id        Int    @id @default(autoincrement())
+  unidadeId Int    @map("unidade_id")
+  apelido   String @unique @db.VarChar(30) // normalizado: minúsculo, sem acento
+
+  unidade Unidade @relation(fields: [unidadeId], references: [id], onDelete: Cascade)
+
+  @@index([unidadeId])
+  @@map("unidade_apelidos")
+}
+
+// =====================================================================
+// Chaves
+// =====================================================================
+
+model Molho {
+  id           Int      @id @default(autoincrement())
+  nome         String   @unique @db.VarChar(100)
+  descricao    String?
+  donoId       Int?     @map("dono_id") // responsável fixo (onde o molho fica)
+  ativo        Boolean  @default(true)
+  criadoEm     DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  dono        Pessoa?           @relation(fields: [donoId], references: [id], onDelete: Restrict)
+  chaves      Chave[]
+  emprestimos EmprestimoChave[]
+
+  @@index([donoId])
+  @@map("molhos")
+}
+
+model Chave {
+  id            Int      @id @default(autoincrement())
+  molhoId       Int      @map("molho_id")
+  identificacao String   @db.VarChar(100) // o que a chave abre. Ex.: Porta do salão
+  descricao     String?
+  ativo         Boolean  @default(true)
+  criadoEm      DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm  DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  molho       Molho             @relation(fields: [molhoId], references: [id], onDelete: Restrict)
+  emprestimos EmprestimoChave[]
+
+  @@unique([molhoId, identificacao])
+  @@map("chaves")
+}
+
+// Empresta um molho inteiro OU uma chave avulsa (CHECK: exatamente um dos dois).
+model EmprestimoChave {
+  id                       Int       @id @default(autoincrement())
+  molhoId                  Int?      @map("molho_id")
+  chaveId                  Int?      @map("chave_id")
+  pessoaId                 Int       @map("pessoa_id")
+  registradoPorId          Int       @map("registrado_por_id")
+  emprestadoEm             DateTime  @default(now()) @map("emprestado_em") @db.Timestamptz(3)
+  devolucaoPrevista        DateTime  @map("devolucao_prevista") @db.Timestamptz(3)
+  devolvidoEm              DateTime? @map("devolvido_em") @db.Timestamptz(3)
+  devolucaoRegistradaPorId Int?      @map("devolucao_registrada_por_id")
+  observacao               String?
+  criadoEm                 DateTime  @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm             DateTime  @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  molho                  Molho?   @relation(fields: [molhoId], references: [id], onDelete: Restrict)
+  chave                  Chave?   @relation(fields: [chaveId], references: [id], onDelete: Restrict)
+  pessoa                 Pessoa   @relation(fields: [pessoaId], references: [id], onDelete: Restrict)
+  registradoPor          Usuario  @relation("EmprestimoChaveRegistradoPor", fields: [registradoPorId], references: [id], onDelete: Restrict)
+  devolucaoRegistradaPor Usuario? @relation("EmprestimoChaveDevolucaoRegistradaPor", fields: [devolucaoRegistradaPorId], references: [id], onDelete: Restrict)
+
+  // No máximo um empréstimo em aberto por molho e por chave.
+  @@unique([molhoId], map: "emprestimos_chave_molho_em_aberto_key", where: raw("devolvido_em IS NULL"))
+  @@unique([chaveId], map: "emprestimos_chave_chave_em_aberto_key", where: raw("devolvido_em IS NULL"))
+  // Para o job de lembretes: só os empréstimos em aberto.
+  @@index([devolucaoPrevista], map: "emprestimos_chave_em_aberto_idx", where: raw("devolvido_em IS NULL"))
+  @@index([pessoaId])
+  @@map("emprestimos_chave")
+}
+
+// =====================================================================
+// Dispensa: catálogo e estoque
+// =====================================================================
+
+model ItemCatalogo {
+  id            Int      @id @default(autoincrement())
+  nome          String   @unique @db.VarChar(100) // nome canônico. Ex.: Tomate
+  unidadeBaseId Int      @map("unidade_base_id")
+  estoqueMinimo Decimal? @map("estoque_minimo") @db.Decimal(12, 3)
+  ativo         Boolean  @default(true)
+  criadoEm      DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm  DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  unidadeBase   Unidade               @relation(fields: [unidadeBaseId], references: [id], onDelete: Restrict)
+  apelidos      ItemApelido[]
+  conversoes    ItemConversao[]
+  movimentacoes MovimentacaoEstoque[]
+  itensLista    ItemLista[]
+
+  @@index([unidadeBaseId])
+  @@map("itens_catalogo")
+}
+
+model ItemApelido {
+  id      Int    @id @default(autoincrement())
+  itemId  Int    @map("item_id")
+  apelido String @unique @db.VarChar(100) // normalizado. Ex.: tomate italiano
+
+  item ItemCatalogo @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([itemId])
+  @@map("item_apelidos")
+}
+
+// Ex.: Arroz, pacote, fator 5 => 1 pacote de arroz = 5 kg (unidade base).
+model ItemConversao {
+  id        Int     @id @default(autoincrement())
+  itemId    Int     @map("item_id")
+  unidadeId Int     @map("unidade_id")
+  fator     Decimal @db.Decimal(12, 6) // quantas unidades base cabem em 1 unidade
+
+  item    ItemCatalogo @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  unidade Unidade      @relation(fields: [unidadeId], references: [id], onDelete: Restrict)
+
+  @@unique([itemId, unidadeId])
+  @@map("item_conversoes")
+}
+
+// Histórico do estoque. Estoque físico = soma(ENTRADA) - soma(BAIXA).
+model MovimentacaoEstoque {
+  id                  BigInt           @id @default(autoincrement())
+  itemId              Int              @map("item_id")
+  tipo                TipoMovimentacao
+  quantidade          Decimal          @db.Decimal(12, 3) // na unidade base, sempre > 0
+  // Como o usuário informou (ex.: 2 pacotes), para auditoria.
+  quantidadeInformada Decimal?         @map("quantidade_informada") @db.Decimal(12, 3)
+  unidadeInformadaId  Int?             @map("unidade_informada_id")
+  reservaId           Int?             @map("reserva_id")
+  usuarioId           Int              @map("usuario_id")
+  observacao          String?
+  criadoEm            DateTime         @default(now()) @map("criado_em") @db.Timestamptz(3)
+
+  item             ItemCatalogo @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  unidadeInformada Unidade?     @relation(fields: [unidadeInformadaId], references: [id], onDelete: Restrict)
+  reserva          Reserva?     @relation(fields: [reservaId], references: [id], onDelete: Restrict)
+  usuario          Usuario      @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([itemId, tipo])
+  @@index([reservaId])
+  @@index([criadoEm])
+  @@map("movimentacoes_estoque")
+}
+
+// =====================================================================
+// Listas de necessidades (barraquinhas)
+// =====================================================================
+
+model Lista {
+  id             Int         @id @default(autoincrement())
+  nome           String      @db.VarChar(100)
+  descricao      String?
+  dataEvento     DateTime?   @map("data_evento") @db.Date
+  status         StatusLista @default(ABERTA)
+  criadoPorId    Int         @map("criado_por_id")
+  encerradaEm    DateTime?   @map("encerrada_em") @db.Timestamptz(3)
+  encerradaPorId Int?        @map("encerrada_por_id")
+  criadoEm       DateTime    @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm   DateTime    @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  criadoPor    Usuario     @relation("ListaCriadaPor", fields: [criadoPorId], references: [id], onDelete: Restrict)
+  encerradaPor Usuario?    @relation("ListaEncerradaPor", fields: [encerradaPorId], references: [id], onDelete: Restrict)
+  itens        ItemLista[]
+
+  @@index([status])
+  @@map("listas")
+}
+
+model ItemLista {
+  id                   Int      @id @default(autoincrement())
+  listaId              Int      @map("lista_id")
+  itemId               Int      @map("item_id")
+  quantidadeNecessaria Decimal  @map("quantidade_necessaria") @db.Decimal(12, 3) // na unidade base
+  observacao           String?
+  criadoEm             DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm         DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  lista    Lista        @relation(fields: [listaId], references: [id], onDelete: Cascade)
+  item     ItemCatalogo @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  reservas Reserva[]
+
+  @@unique([listaId, itemId])
+  @@index([itemId])
+  @@map("itens_lista")
+}
+
+// Quantidade da dispensa separada para um item da lista.
+// Disponível = estoque físico - soma(reservas ATIVAS).
+model Reserva {
+  id           Int           @id @default(autoincrement())
+  itemListaId  Int           @map("item_lista_id")
+  quantidade   Decimal       @db.Decimal(12, 3) // na unidade base, > 0
+  status       StatusReserva @default(ATIVA)
+  usuarioId    Int           @map("usuario_id")
+  finalizadaEm DateTime?     @map("finalizada_em") @db.Timestamptz(3)
+  criadoEm     DateTime      @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm DateTime      @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  itemLista     ItemLista             @relation(fields: [itemListaId], references: [id], onDelete: Restrict)
+  usuario       Usuario               @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  movimentacoes MovimentacaoEstoque[]
+
+  @@index([itemListaId, status])
+  @@map("reservas")
+}
+
+// =====================================================================
+// Inventário de itens (patrimônio)
+// =====================================================================
+
+model ItemPatrimonio {
+  id              Int                 @id @default(autoincrement())
+  nome            String              @unique @db.VarChar(100)
+  descricao       String?
+  categoria       CategoriaPatrimonio
+  quantidadeTotal Int                 @default(1) @map("quantidade_total")
+  localizacao     String?             @db.VarChar(150)
+  ativo           Boolean             @default(true)
+  criadoEm        DateTime            @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm    DateTime            @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  emprestimos EmprestimoItem[]
+
+  @@map("itens_patrimonio")
+}
+
+model EmprestimoItem {
+  id                       Int       @id @default(autoincrement())
+  itemPatrimonioId         Int       @map("item_patrimonio_id")
+  pessoaId                 Int       @map("pessoa_id")
+  quantidade               Int       @default(1)
+  registradoPorId          Int       @map("registrado_por_id")
+  emprestadoEm             DateTime  @default(now()) @map("emprestado_em") @db.Timestamptz(3)
+  devolucaoPrevista        DateTime  @map("devolucao_prevista") @db.Timestamptz(3)
+  devolvidoEm              DateTime? @map("devolvido_em") @db.Timestamptz(3)
+  devolucaoRegistradaPorId Int?      @map("devolucao_registrada_por_id")
+  observacao               String?
+  criadoEm                 DateTime  @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm             DateTime  @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  itemPatrimonio         ItemPatrimonio @relation(fields: [itemPatrimonioId], references: [id], onDelete: Restrict)
+  pessoa                 Pessoa         @relation(fields: [pessoaId], references: [id], onDelete: Restrict)
+  registradoPor          Usuario        @relation("EmprestimoItemRegistradoPor", fields: [registradoPorId], references: [id], onDelete: Restrict)
+  devolucaoRegistradaPor Usuario?       @relation("EmprestimoItemDevolucaoRegistradaPor", fields: [devolucaoRegistradaPorId], references: [id], onDelete: Restrict)
+
+  @@index([itemPatrimonioId], map: "emprestimos_item_item_em_aberto_idx", where: raw("devolvido_em IS NULL"))
+  @@index([devolucaoPrevista], map: "emprestimos_item_em_aberto_idx", where: raw("devolvido_em IS NULL"))
+  @@index([pessoaId])
+  @@map("emprestimos_item")
 }
