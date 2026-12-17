@@ -1,0 +1,195 @@
+# Parecer Técnico e Decisões: Gestão São Francisco
+
+> Consolidação das conversas de planejamento e das decisões tomadas em 16/12/2026.
+> Este documento é a referência de arquitetura do projeto. Atualize-o sempre que uma decisão mudar.
+>
+> Material de apoio (resumo das pesquisas): [`contexto/`](contexto/)
+> - [Requisitos e arquitetura](contexto/requisitos-e-arquitetura.md) · [Telegram: polling x webhook](contexto/telegram-polling-webhook.md) · [Docker e PostgreSQL](contexto/docker-postgres.md) · [Hospedagem](contexto/hospedagem.md) · [IA](contexto/ia.md) · [Stack: alternativas](contexto/stack-alternativas.md)
+
+---
+
+## 1. Visão geral
+
+Sistema de gestão para a Comunidade São Francisco, com três áreas:
+
+| Área | Funcionalidades |
+|---|---|
+| **Chaves** | Cadastro de molhos e chaves; "dono" (responsável fixo) de cada molho; empréstimo temporário (responsável, telefone, data/hora prevista de devolução); registro de devolução |
+| **Dispensa / Listas** | Inventário da dispensa; listas de necessidades (barraquinhas); reserva de itens da dispensa para uma lista; baixa e entrada de itens; extrato da lista (o que temos x o que falta); encerramento da lista |
+| **Inventário de itens** | CRUD de equipamentos, móveis e utensílios; empréstimo (dados, contato, data prevista); extrato de itens emprestados |
+
+- **Usuários:** 3 pessoas autorizadas previamente. Não há cadastro externo nem autoatribuição de papéis.
+- **Ordem de desenvolvimento:** o **back-end completo vem primeiro**. Ele atende o bot do Telegram e um eventual front-end futuro.
+
+---
+
+## 2. Arquitetura
+
+### 2.1 Monólito modular com adaptadores de entrada ✅ DECIDIDO
+
+O núcleo de regras de negócio não conhece o canal de entrada. O Telegram e o futuro front são **adaptadores** que usam os mesmos serviços.
+
+```
+                ┌──────────────────────────┐
+ Front (futuro) │  REST API (JSON + DTOs)  │──┐
+                └──────────────────────────┘  │     ┌───────────────┐    ┌────────────┐
+                ┌──────────────────────────┐  ├──►  │ Services      │──► │ PostgreSQL │
+ Telegram ────► │  Bot Adapter (grammY)    │──┘     │ (regras)      │    └────────────┘
+                │  menus + parser(regex/IA)│        └───────────────┘
+                └──────────────────────────┘
+```
+
+- **Serviços de domínio** só recebem dados estruturados (ex.: `{ itemId, quantidade, unidadeId }`).
+- A **interpretação de texto livre** (regex e, no futuro, IA) fica **dentro do adaptador do Telegram**, não na API. Um front web envia JSON, nunca "1kg tomate".
+- **Autenticação por canal:**
+  - Bot: whitelist pelo `user_id` do Telegram.
+  - API REST: JWT ou API key.
+  - A tabela `usuarios` não depende do canal; `telegram_id` é opcional.
+
+### 2.2 Prompt do Antigravity: ❌ DESCARTADO
+O prompt gerado na conversa ".NET vs Node" serviu apenas de contexto. Ele contradizia decisões posteriores: humanização por IA no fluxo simples, webhook e Express.
+
+---
+
+## 3. Stack ✅ DECIDIDA
+
+| Camada | Escolha | Observação |
+|---|---|---|
+| Linguagem | **Node.js (LTS ativa) + TypeScript** | |
+| Framework | **NestJS** | Estrutura semelhante ao ASP.NET Core: injeção de dependência, Modules, Controllers, Guards. Swagger nativo |
+| Banco | **PostgreSQL** | Relacional, por causa do domínio |
+| ORM / Migrations | **Prisma** | Migrations versionadas desde a 1ª tabela; `$queryRaw` para relatórios complexos |
+| Validação | **Zod** (ou class-validator) | Schemas compartilhados entre DTOs e, no futuro, a saída da IA |
+| Bot | **grammY**, em **long-polling** | Sem domínio, HTTPS ou IP público. Webhook pode vir depois |
+| Testes | **Vitest/Jest** | Prioridade: serviços de domínio e parsers |
+| Containers | **Docker / Docker Compose** | Adotado por etapas (ver seção 5) |
+| Cache | **Nenhum** (sem Redis) | Desnecessário para 3 usuários |
+
+---
+
+## 4. Decisões de domínio
+
+### 4.1 Unidades de medida padronizadas ✅ DECIDIDO
+- Há um conjunto de **unidades canônicas** (ex.: `Unidade`, `Quilograma`, `Litro`).
+- Cada unidade canônica tem **apelidos** que o sistema reconhece: `UN`, `unid`, `unidades` → **Unidade**; `kg`, `quilo` → **Quilograma**.
+- Cada item do catálogo tem uma **unidade base**.
+- Cada item pode ter **conversões próprias**. Ex.: para *Arroz*, `pacote = 5 kg`.
+  - "5kg de arroz" → registra **5 kg**
+  - "2 pacotes de arroz" → registra **10 kg**
+
+### 4.2 Catálogo de itens fechado, com sinônimos ✅ DECIDIDO
+- Os itens são **cadastrados previamente** no banco. A carga inicial será montada no momento oportuno.
+- Cada item tem **apelidos/sinônimos** que levam ao item canônico: "tomate longa-vida", "tomate italiano" e "tomate" → **Tomate**.
+- A busca aproximada (`pg_trgm`) fica como **fallback opcional**. A resolução principal é pela tabela de sinônimos.
+
+### 4.3 Estoque como histórico de movimentações ✅ DECIDIDO
+- Cada entrada, baixa, reserva e liberação é registrada em `movimentacoes_estoque`, com usuário e data.
+- O saldo vem das movimentações (ou é mantido junto com elas). Isso dá auditoria e extratos, e permite desfazer operações.
+
+### 4.4 Reserva Dispensa x Lista ✅ DECIDIDO
+- Separar **quantidade disponível** de **quantidade reservada**.
+- Ao **encerrar** uma lista, a reserva vira **baixa** ou é **liberada**.
+
+### 4.5 Pessoas externas ✅ DECIDIDO
+- Quem recebe empréstimos (chaves ou itens) não é usuário do sistema.
+- Haverá um cadastro de **pessoas** com **dados mínimos** (nome e telefone).
+
+### 4.6 Lembretes de devolução ✅ DECIDIDO
+- Job agendado que avisa, pelo Telegram, sobre empréstimos (chaves e itens) com devolução atrasada.
+
+### 4.7 Modelo de dados inicial (rascunho)
+
+| Grupo | Tabelas |
+|---|---|
+| Acesso | `usuarios` (papel, `telegram_id`), `auditoria` |
+| Pessoas | `pessoas` |
+| Unidades | `unidades`, `unidade_apelidos` |
+| Chaves | `molhos`, `chaves`, `emprestimos_chave` |
+| Dispensa | `itens_catalogo` (unidade base), `item_apelidos`, `item_conversoes`, `movimentacoes_estoque`, `listas`, `itens_lista`, `reservas` |
+| Inventário | `itens_patrimonio`, `emprestimos_item` |
+
+> O detalhamento de colunas e constraints será feito na Fase 1.
+
+---
+
+## 5. Docker: adoção por etapas ✅ DECIDIDO
+
+Um dos objetivos do projeto é **aprender a dominar o Docker**. A adoção será gradual e explicada:
+
+1. **Desenvolvimento:** Docker **só para o PostgreSQL** (`docker compose`). A aplicação Node roda direto no Windows.
+2. **Deploy:** `Dockerfile` multi-stage da aplicação e `compose` de produção (app + banco).
+
+Boas práticas que ficam definidas:
+- Não usar a chave `version:` no compose (obsoleta).
+- Senhas e segredos só no `.env` (que não vai para o Git), nunca escritos no compose.
+- Fixar a versão maior da imagem do Postgres.
+- **Em produção, a porta 5432 nunca fica exposta à internet.**
+
+---
+
+## 6. Hospedagem: 🟡 DIREÇÃO INICIAL, MAS EM ABERTO
+
+**Ponto de partida:** Oracle Cloud Always Free, com a conta convertida para **Pay As You Go**.
+
+Cuidados:
+- A conta *Pay As You Go* evita que a Oracle **recupere instâncias gratuitas ociosas**, mas exige **atenção para não usar recursos fora do Always Free**. Configurar **alerta de orçamento** e conferir cada recurso criado.
+- A máquina gratuita é **ARM64**: as imagens Docker precisam ser ARM ou multi-arquitetura.
+- **Backup diário** com `pg_dump`, armazenado fora da VPS.
+
+Alternativas mantidas em aberto:
+- **Plano B:** servidor próprio (Linux, i3 5ª geração, 4 GB de RAM).
+- VPS paga de baixo custo (Hetzner, DigitalOcean etc.).
+
+Descartadas:
+- **Render / serverless gratuitos:** incompatíveis com long-polling, porque a instância "dorme" sem tráfego HTTP de entrada.
+- **Celular Samsung A51:** sem Docker (sem root) ou com alto risco (postmarketOS).
+
+---
+
+## 7. Temas para conversas futuras
+
+| Tema | Situação |
+|---|---|
+| **Bot do Telegram:** fluxo de menus em até 3 níveis, gramática das mensagens, ForceReply e estado mínimo, vínculo por "compartilhar contato" | 🔜 A conversar. Fora do escopo do back-end inicial |
+| **IA:** `LlmParser` (Gemini com saída estruturada) como fallback do `RegexParser`, privacidade dos dados no free tier, futuro modelo local (Ollama) | 🔜 A conversar |
+| **Repositório público** (portfólio) | ✅ Público. Atenção redobrada: nenhum segredo, token ou dado pessoal real no Git |
+| Webhook (quando houver domínio) | Futuro |
+| Front-end web | Futuro |
+
+Já definido para a IA: **não haverá humanização de respostas por IA** no início; as respostas usam templates no código. O parser será uma interface (`MessageParser`), para que a IA possa ser plugada depois sem afetar o resto.
+
+---
+
+## 8. Plano de desenvolvimento
+
+> Cada item abaixo é uma issue no repositório e uma tarefa no [board do projeto](https://github.com/users/GuMarques99/projects/1).
+
+### Fase 0: Ambiente
+- Instalar Node LTS, Docker Desktop (WSL2) e Git
+- Criar a estrutura NestJS com ESLint, Prettier, `.env.example` e `.gitignore`
+- `docker-compose.yml` apenas com o PostgreSQL
+- Prisma conectado e primeira migration
+- README inicial
+
+### Fase 1: Modelagem de dados
+- Detalhar as tabelas da seção 4.7 (colunas, FKs, constraints, índices)
+- Migrations com Prisma
+- Seed: 3 usuários, unidades canônicas e apelidos
+
+### Fase 2: API REST (núcleo)
+- Um módulo por área, em ordem crescente de complexidade: **Chaves → Inventário → Dispensa/Listas**
+- DTOs validados, Swagger, Guard de autenticação
+- Testes unitários dos serviços (reserva, baixa, conversão de unidades, devolução)
+
+### Fase 3: Adaptador Telegram *(depois da conversa sobre o bot)*
+- grammY em long-polling, middleware de whitelist, menus, `RegexParser`, templates de resposta
+- Job de lembretes de devolução
+
+### Fase 4: Containerização e deploy
+- `Dockerfile` multi-stage e compose de produção (banco sem porta pública)
+- Criação da VPS, deploy, restart automático, logs e backup diário
+- (Opcional) CI com GitHub Actions: lint, testes e build
+
+### Fase 5: Evolução
+- `LlmParser` com IA como fallback
+- Webhook e front-end web consumindo a mesma API
