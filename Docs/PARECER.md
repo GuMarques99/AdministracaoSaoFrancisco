@@ -43,7 +43,7 @@ O núcleo de regras de negócio não conhece o canal de entrada. O Telegram e o 
 - A **interpretação de texto livre** (regex e, no futuro, IA) fica **dentro do adaptador do Telegram**, não na API. Um front web envia JSON, nunca "1kg tomate".
 - **Autenticação por canal:**
   - Bot: whitelist pelo `user_id` do Telegram.
-  - API REST: JWT ou API key.
+  - API REST: **API key por usuário** no header `X-API-Key`. No banco fica só o hash SHA-256 (tabela `chaves_api`); a chave pode ser revogada. Decidido em 16/12/2026. Um JWT com login pode vir quando o front existir.
   - A tabela `usuarios` não depende do canal; `telegram_id` é opcional.
 
 ### 2.2 Prompt do Antigravity: ❌ DESCARTADO
@@ -59,7 +59,7 @@ O prompt gerado na conversa ".NET vs Node" serviu apenas de contexto. Ele contra
 | Framework | **NestJS** | Estrutura semelhante ao ASP.NET Core: injeção de dependência, Modules, Controllers, Guards. Swagger nativo |
 | Banco | **PostgreSQL** | Relacional, por causa do domínio |
 | ORM / Migrations | **Prisma** | Migrations versionadas desde a 1ª tabela; `$queryRaw` para relatórios complexos |
-| Validação | **Zod** (ou class-validator) | Schemas compartilhados entre DTOs e, no futuro, a saída da IA |
+| Validação | **class-validator** nos DTOs da API; **Zod** para a saída da IA (Fase 5) | class-validator é o padrão do Nest e gera o Swagger pelo plugin do CLI. O `nestjs-zod` ainda não suporta o NestJS 12. Decidido em 16/12/2026 |
 | Bot | **grammY**, em **long-polling** | Sem domínio, HTTPS ou IP público. Webhook pode vir depois |
 | Testes | **Vitest/Jest** | Prioridade: serviços de domínio e parsers |
 | Containers | **Docker / Docker Compose** | Adotado por etapas (ver seção 5) |
