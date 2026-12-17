@@ -87,6 +87,9 @@ O prompt gerado na conversa ".NET vs Node" serviu apenas de contexto. Ele contra
 ### 4.3 Estoque como histórico de movimentações ✅ DECIDIDO
 - Cada entrada, baixa, reserva e liberação é registrada em `movimentacoes_estoque`, com usuário e data.
 - O saldo vem das movimentações (ou é mantido junto com elas). Isso dá auditoria e extratos, e permite desfazer operações.
+- **Baixa acima do saldo:** é aceita e sinalizada, como no patrimônio. Substitui o que previa a issue #9. Decidido em 17/12/2026.
+- **Baixa e inventário convivem:** cada gasto pode ser uma baixa avulsa, sem inventariar de novo. Quando não se sabe quanto foi consumido, perdido ou jogado fora, conta-se o que sobrou, de um item, de um grupo ou da dispensa inteira, e o sistema lança a diferença. Decidido em 17/12/2026.
+- **Motivo opcional:** Compra, Doação recebida, Consumo, Vencido e Estragado. Sem motivo, a baixa vale como Consumo e a entrada fica como não informada. Decidido em 17/12/2026.
 
 ### 4.4 Reserva Dispensa x Lista ✅ DECIDIDO
 - Separar **quantidade disponível** de **quantidade reservada**.
@@ -111,7 +114,7 @@ O prompt gerado na conversa ".NET vs Node" serviu apenas de contexto. Ele contra
 | Pessoas | `pessoas` |
 | Unidades | `unidades`, `unidade_apelidos` |
 | Chaves | `molhos`, `chaves`, `emprestimos_chave` |
-| Dispensa | `itens_catalogo` (unidade base), `item_apelidos`, `item_conversoes`, `movimentacoes_estoque`, `listas`, `itens_lista`, `reservas` |
+| Dispensa | `itens_catalogo` (unidade base), `item_apelidos`, `item_conversoes`, `movimentacoes_estoque`, `motivos_estoque`, `listas`, `itens_lista`, `reservas` |
 | Inventário | `itens_patrimonio`, `movimentacoes_patrimonio`, `motivos_patrimonio`, `emprestimos_item` |
 
 Detalhamento (colunas, constraints, diagrama e cálculo dos saldos): [modelo-dados.md](modelo-dados.md).
@@ -127,7 +130,7 @@ Decisões tomadas na modelagem (16/12/2026):
 - **Histórico das quantidades do patrimônio:** parte de um inventário inicial, e toda mudança depois dele é uma movimentação com motivo, registrada por `ADMIN` ou `OPERADOR`. O total é a soma das movimentações e nunca é editado direto. O inventário será repetido periodicamente: informa-se o que foi contado, e o sistema lança a diferença. Decidido em 17/12/2026. A lista de motivos ainda será validada.
 - **Item de patrimônio sem unidades:** continua no cadastro com quantidade zero; não precisa ser excluído. Decidido em 17/12/2026.
 - **Unidades com grandeza:** além das conversões por item (4.1), unidades da mesma grandeza convertem entre si por um fator fixo (`500 g` → `0,5 kg`; `1 dúzia` → `12 un`). Embalagens (pacote, caixa) continuam dependendo do item.
-- **Saldos calculados**, não gravados: estoque físico = entradas − baixas; disponível = físico − reservas ativas.
+- **Saldos calculados**, não gravados: estoque físico = entradas − baixas ± diferenças das contagens; disponível = físico − reservas ativas.
 - **Toda exclusão é lógica** (`ativo = false` nos cadastros), para preservar o histórico. Reforçado em 17/12/2026.
 
 ---

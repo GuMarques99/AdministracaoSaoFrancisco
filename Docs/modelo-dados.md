@@ -42,6 +42,7 @@ erDiagram
     itens_catalogo ||--o{ itens_lista : "é pedido em"
     itens_lista ||--o{ reservas : "reserva"
     reservas ||--o{ movimentacoes_estoque : "gera"
+    motivos_estoque ||--o{ movimentacoes_estoque : "explica"
 
     itens_patrimonio ||--o{ movimentacoes_patrimonio : "movimenta"
     motivos_patrimonio ||--o{ movimentacoes_patrimonio : "explica"
@@ -129,11 +130,20 @@ erDiagram
         int unidade_id FK
         numeric fator
     }
+    motivos_estoque {
+        int id PK
+        varchar codigo UK
+        varchar nome
+        tipo_movimentacao tipo
+        bool ativo
+    }
     movimentacoes_estoque {
         bigint id PK
         int item_id FK
         tipo_movimentacao tipo
         numeric quantidade
+        numeric quantidade_contada
+        int motivo_id FK
         int reserva_id FK
         int usuario_id FK
     }
@@ -224,7 +234,16 @@ erDiagram
   - item ou unidade não reconhecidos, ou unidade sem conversão para o item, geram erro. O sistema não adivinha.
 - **Unidade base:** não muda depois que o item tem movimentações ou está em listas.
 - **Acesso:** `ADMIN` altera o catálogo; `ADMIN` e `OPERADOR` consultam. As unidades são mantidas só pelo seed.
-- **`movimentacoes_estoque`**: histórico de tudo o que acontece com o estoque. Guarda a quantidade convertida para a unidade base e também como o usuário informou (`2 pacotes`).
+- **`movimentacoes_estoque`**: histórico de tudo o que acontece com o estoque. Guarda a quantidade convertida para a unidade base e também como o usuário informou (`2 pacotes`). Só recebe linhas novas; um erro se corrige com outra movimentação ou com uma contagem. A ordem é a do registro (`id`).
+  - `ENTRADA` e `BAIXA`: o dia a dia. A falta de saldo **não** impede a baixa, nem o uso do que está reservado: o item já saiu. O disponível fica negativo, e o item aparece como "precisa de acerto";
+  - `INVENTARIO`: uma contagem. Informa-se o que foi encontrado (`quantidade_contada`), **incluindo o reservado**, e o sistema grava em `quantidade` a diferença, que pode ser negativa ou zero. Também é assim que se registra o estoque inicial;
+  - `RESERVA` e `LIBERACAO`: geradas pelas listas (issue #10).
+- **Inventário**: pode ser de um item, de um grupo ou da dispensa inteira, sempre numa operação só:
+  - não é preciso dar baixa do que se perdeu: conta-se o que sobrou;
+  - os itens fora da lista não mudam, e a resposta mostra quais ainda têm saldo. Num inventário completo (`zerarNaoInformados`), eles ficam com saldo zero;
+  - é tudo ou nada: com um item não reconhecido ou repetido, nenhum é gravado, e a resposta aponta todos os problemas.
+- **`motivos_estoque`**: por que o item entrou ou saiu (`Compra`, `Vencido`). A lista vem do seed. O motivo é opcional: sem ele, a baixa vale como `Consumo` e a entrada fica como não informada (nulo).
+- **Acesso ao estoque:** `ADMIN` e `OPERADOR` consultam, registram entradas e baixas e fazem inventários.
 
 ### Listas de necessidades
 - **`listas`**: uma barraquinha ou evento. `ABERTA` → `ENCERRADA` ou `CANCELADA`.
@@ -251,7 +270,7 @@ erDiagram
 Os saldos **não ficam gravados**: são calculados a partir do histórico, o que garante a auditoria e evita divergências.
 
 ```
-estoque físico (item)  = Σ ENTRADA − Σ BAIXA          (movimentacoes_estoque)
+estoque físico (item)  = Σ ENTRADA − Σ BAIXA + Σ INVENTARIO   (movimentacoes_estoque)
 reservado (item)       = Σ reservas ATIVAS            (reservas → itens_lista)
 disponível (item)      = estoque físico − reservado
 
@@ -272,7 +291,8 @@ Para 3 usuários e poucos milhares de movimentações, as somas são instantâne
 | Um empréstimo em aberto por molho, por chave | Índice único parcial `WHERE devolvido_em IS NULL` |
 | Empréstimo de chave: molho **ou** chave | `CHECK (num_nonnulls(molho_id, chave_id) = 1)` |
 | Devolução prevista depois do empréstimo; devolução registrada com o usuário | `CHECK` nas datas e em `devolvido_em` / `devolucao_registrada_por_id` |
-| Quantidades e fatores positivos | `CHECK (> 0)` |
+| Quantidades e fatores positivos | `CHECK (> 0)`, exceto a diferença das contagens da dispensa |
+| Movimentação da dispensa: motivo só em entrada e baixa; quantidade contada só na contagem | `CHECK` em `movimentacoes_estoque` |
 | Movimentação do patrimônio: sinal conforme o tipo; motivo só em entrada e saída; quantidade contada só na contagem | `CHECK` em `movimentacoes_patrimonio` |
 | Telefone só com dígitos | `CHECK (telefone ~ '^[0-9]{10,15}$')` |
 | Apelidos normalizados | `CHECK (apelido = lower(btrim(apelido)))` |
@@ -287,5 +307,6 @@ Para 3 usuários e poucos milhares de movimentações, as somas são instantâne
 `npm run db:seed` (idempotente: pode rodar várias vezes):
 - **Unidades canônicas e apelidos**: definidos em [`prisma/seed/unidades.ts`](../prisma/seed/unidades.ts).
 - **Catálogo da dispensa**: definido em [`prisma/seed/catalogo.ts`](../prisma/seed/catalogo.ts). Por enquanto é uma amostra; a lista real será definida na issue #30. O seed só acrescenta: cria o que falta e mantém o que já está no banco.
+- **Motivos da dispensa**: definidos em [`prisma/seed/motivos-estoque.ts`](../prisma/seed/motivos-estoque.ts). Funcionam como os do patrimônio.
 - **Motivos do patrimônio**: definidos em [`prisma/seed/motivos-patrimonio.ts`](../prisma/seed/motivos-patrimonio.ts). Um motivo retirado da lista fica inativo, sem sumir do histórico.
 - **Usuários**: lidos de `prisma/seed/usuarios.json`, que **não vai para o Git** (o repositório é público). Modelo: [`usuarios.example.json`](../prisma/seed/usuarios.example.json).

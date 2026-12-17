@@ -30,14 +30,21 @@ type Cliente = Pick<Prisma.TransactionClient, 'itemApelido' | 'unidadeApelido'>;
 export class ResolucaoService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Passe `tx` para resolver dentro da transação que vai usar o resultado. */
+  /**
+   * Passe `tx` para resolver dentro da transação que vai usar o resultado.
+   * Quantidade zero só chega aqui pelas contagens ("acabou o arroz").
+   */
   async resolver(
     { item: textoItem, quantidade, unidade: textoUnidade }: ResolverItemDto,
     tx: Cliente = this.prisma,
   ): Promise<QuantidadeResolvidaDto> {
     const item = await buscarItem(tx, textoItem);
-    const unidade = await buscarUnidade(tx, textoUnidade ?? UNIDADE_PADRAO);
     const { unidadeBase, conversoes } = item;
+    // Zero é zero em qualquer unidade: não exige informá-la.
+    const unidade =
+      quantidade === 0 && !textoUnidade
+        ? unidadeBase
+        : await buscarUnidade(tx, textoUnidade ?? UNIDADE_PADRAO);
 
     const convertida = converterParaBase(quantidade, unidade, item);
     if (!convertida) {
@@ -47,8 +54,9 @@ export class ResolucaoService {
           `Unidades do item: ${cadastradas.map((u) => u.nome).join(', ')}`,
       );
     }
-    if (convertida.isZero() || convertida.gt(LIMITE_DA_COLUNA)) {
-      const tamanho = convertida.isZero() ? 'pequena' : 'grande';
+    const sumiu = convertida.isZero() && quantidade !== 0;
+    if (sumiu || convertida.gt(LIMITE_DA_COLUNA)) {
+      const tamanho = sumiu ? 'pequena' : 'grande';
       throw new UnprocessableEntityException(
         `Quantidade ${tamanho} demais para ${item.nome} em ${unidadeBase.nome}`,
       );

@@ -1,4 +1,4 @@
-// Carga inicial: unidades, catálogo da dispensa, motivos do patrimônio e usuários.
+// Carga inicial: unidades, catálogo, motivos (dispensa e patrimônio) e usuários.
 // Idempotente: pode rodar várias vezes.
 //   npm run db:seed
 import 'dotenv/config';
@@ -7,6 +7,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../src/generated/prisma/client.js';
 import { normalizarTermo } from '../../src/common/texto.js';
 import { CATALOGO } from './catalogo.js';
+import { MOTIVOS_ESTOQUE } from './motivos-estoque.js';
 import { MOTIVOS_PATRIMONIO } from './motivos-patrimonio.js';
 import { UNIDADES } from './unidades.js';
 import { lerUsuarios } from './usuarios.js';
@@ -91,7 +92,24 @@ async function seedCatalogo(): Promise<void> {
   console.log(`✔ ${CATALOGO.length} itens do catálogo da dispensa`);
 }
 
-async function seedMotivos(): Promise<void> {
+async function seedMotivosEstoque(): Promise<void> {
+  for (const { codigo, nome, tipo } of MOTIVOS_ESTOQUE) {
+    await prisma.motivoEstoque.upsert({
+      where: { codigo },
+      create: { codigo, nome, tipo },
+      update: { nome, ativo: true },
+    });
+  }
+  // Os que saíram da lista continuam no histórico, mas não são mais usados.
+  const codigos = MOTIVOS_ESTOQUE.map((m) => m.codigo);
+  await prisma.motivoEstoque.updateMany({
+    where: { codigo: { notIn: codigos } },
+    data: { ativo: false },
+  });
+  console.log(`✔ ${MOTIVOS_ESTOQUE.length} motivos da dispensa`);
+}
+
+async function seedMotivosPatrimonio(): Promise<void> {
   for (const { codigo, nome, tipo } of MOTIVOS_PATRIMONIO) {
     await prisma.motivoPatrimonio.upsert({
       where: { codigo },
@@ -132,7 +150,8 @@ async function seedUsuarios(): Promise<void> {
 async function main(): Promise<void> {
   await seedUnidades();
   await seedCatalogo();
-  await seedMotivos();
+  await seedMotivosEstoque();
+  await seedMotivosPatrimonio();
   await seedUsuarios();
 }
 
