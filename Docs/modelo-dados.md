@@ -1,0 +1,234 @@
+# Modelo de dados
+
+> Fonte da verdade: [`prisma/schema.prisma`](../prisma/schema.prisma) e as migrations em [`prisma/migrations/`](../prisma/migrations/).
+> Decisões de domínio: [PARECER.md, seção 4](PARECER.md#4-decisões-de-domínio).
+
+## Convenções
+
+| Tema | Regra |
+|---|---|
+| Nomes | Tabelas e colunas em `snake_case`, em português. No código (Prisma), models em `PascalCase` singular e campos em `camelCase` |
+| Chaves primárias | `id` inteiro autoincremento. `BIGINT` nas tabelas de histórico (`auditoria`, `movimentacoes_estoque`) |
+| Datas | `timestamptz` (com fuso). `criado_em` e `atualizado_em` nos cadastros |
+| Exclusão | Cadastros não são apagados: `ativo = false`. As FKs usam `RESTRICT` para proteger o histórico |
+| Quantidades da dispensa | `numeric(12,3)`, **sempre na unidade base do item** |
+| Telefones | Só dígitos, com DDI e DDD (ex.: `5511999999999`) |
+| Apelidos | Normalizados: minúsculas, sem acento (`normalizarTermo` em `src/common/texto.ts`) |
+| Regras no banco | `CHECK` constraints e índices parciais garantem as regras para qualquer canal (API, bot ou SQL direto) |
+
+## Diagrama
+
+```mermaid
+erDiagram
+    usuarios ||--o{ auditoria : "faz"
+    pessoas ||--o{ molhos : "é dona de"
+    molhos ||--o{ chaves : "contém"
+    molhos ||--o{ emprestimos_chave : "emprestado"
+    chaves ||--o{ emprestimos_chave : "emprestada avulsa"
+    pessoas ||--o{ emprestimos_chave : "pega"
+    usuarios ||--o{ emprestimos_chave : "registra"
+
+    unidades ||--o{ unidade_apelidos : "tem"
+    unidades ||--o{ itens_catalogo : "é base de"
+    unidades ||--o{ item_conversoes : "converte"
+    itens_catalogo ||--o{ item_apelidos : "tem"
+    itens_catalogo ||--o{ item_conversoes : "tem"
+    itens_catalogo ||--o{ movimentacoes_estoque : "movimenta"
+    usuarios ||--o{ movimentacoes_estoque : "registra"
+
+    usuarios ||--o{ listas : "cria/encerra"
+    listas ||--o{ itens_lista : "precisa de"
+    itens_catalogo ||--o{ itens_lista : "é pedido em"
+    itens_lista ||--o{ reservas : "reserva"
+    reservas ||--o{ movimentacoes_estoque : "gera"
+
+    itens_patrimonio ||--o{ emprestimos_item : "emprestado"
+    pessoas ||--o{ emprestimos_item : "pega"
+    usuarios ||--o{ emprestimos_item : "registra"
+
+    usuarios {
+        int id PK
+        varchar nome
+        varchar telefone UK
+        bigint telegram_id UK
+        papel_usuario papel
+        bool ativo
+    }
+    auditoria {
+        bigint id PK
+        int usuario_id FK
+        canal_origem canal
+        acao_auditoria acao
+        varchar entidade
+        varchar entidade_id
+        jsonb dados
+    }
+    pessoas {
+        int id PK
+        varchar nome
+        varchar telefone
+        bool ativo
+    }
+    unidades {
+        int id PK
+        varchar nome UK
+        varchar sigla UK
+        grandeza_unidade grandeza
+        numeric fator_padrao
+    }
+    unidade_apelidos {
+        int id PK
+        int unidade_id FK
+        varchar apelido UK
+    }
+    molhos {
+        int id PK
+        varchar nome UK
+        int dono_id FK
+        bool ativo
+    }
+    chaves {
+        int id PK
+        int molho_id FK
+        varchar identificacao
+        bool ativo
+    }
+    emprestimos_chave {
+        int id PK
+        int molho_id FK
+        int chave_id FK
+        int pessoa_id FK
+        timestamptz devolucao_prevista
+        timestamptz devolvido_em
+    }
+    itens_catalogo {
+        int id PK
+        varchar nome UK
+        int unidade_base_id FK
+        numeric estoque_minimo
+    }
+    item_apelidos {
+        int id PK
+        int item_id FK
+        varchar apelido UK
+    }
+    item_conversoes {
+        int id PK
+        int item_id FK
+        int unidade_id FK
+        numeric fator
+    }
+    movimentacoes_estoque {
+        bigint id PK
+        int item_id FK
+        tipo_movimentacao tipo
+        numeric quantidade
+        int reserva_id FK
+        int usuario_id FK
+    }
+    listas {
+        int id PK
+        varchar nome
+        date data_evento
+        status_lista status
+    }
+    itens_lista {
+        int id PK
+        int lista_id FK
+        int item_id FK
+        numeric quantidade_necessaria
+    }
+    reservas {
+        int id PK
+        int item_lista_id FK
+        numeric quantidade
+        status_reserva status
+    }
+    itens_patrimonio {
+        int id PK
+        varchar nome UK
+        categoria_patrimonio categoria
+        int quantidade_total
+    }
+    emprestimos_item {
+        int id PK
+        int item_patrimonio_id FK
+        int pessoa_id FK
+        int quantidade
+        timestamptz devolucao_prevista
+        timestamptz devolvido_em
+    }
+```
+
+## Tabelas por área
+
+### Acesso
+- **`usuarios`**: as pessoas autorizadas a usar o sistema. O papel `ADMIN` gerencia cadastros (usuários, catálogo, unidades); `OPERADOR` registra o dia a dia. O `telefone` vincula o contato compartilhado no Telegram ao cadastro e preenche o `telegram_id`.
+- **`auditoria`**: quem fez o quê, por qual canal (`API`, `TELEGRAM`, `SISTEMA`), com os dados antes e depois em `jsonb`.
+
+### Pessoas
+- **`pessoas`**: quem pega emprestado ou é dono de um molho. Não usa o sistema. Dados mínimos: nome e telefone.
+
+### Unidades
+- **`unidades`**: unidades canônicas. A `grandeza` permite converter automaticamente dentro do mesmo tipo pelo `fator_padrao` (`500 g` → `0,5 kg`; `1 dz` → `12 un`). Embalagens (`pacote`, `caixa`...) não têm fator fixo: o tamanho depende do item.
+- **`unidade_apelidos`**: formas de escrever cada unidade (`kg`, `quilo`, `quilos` → Quilograma).
+
+### Chaves
+- **`molhos`**: o molho e o seu dono (a pessoa com quem o molho fica).
+- **`chaves`**: as chaves do molho e o que cada uma abre.
+- **`emprestimos_chave`**: empréstimo de um **molho inteiro ou de uma chave avulsa**, nunca os dois (`CHECK`). Um índice único parcial impede dois empréstimos em aberto do mesmo molho ou da mesma chave. Emprestar uma chave cujo molho está emprestado é uma regra do serviço (Fase 2).
+
+### Dispensa
+- **`itens_catalogo`**: catálogo fechado de itens, cada um com a sua unidade base.
+- **`item_apelidos`**: sinônimos que levam ao item canônico (`tomate italiano` → Tomate).
+- **`item_conversoes`**: embalagens próprias do item (Arroz: `1 pacote = 5 kg`).
+- **`movimentacoes_estoque`**: histórico de tudo o que acontece com o estoque. Guarda a quantidade convertida para a unidade base e também como o usuário informou (`2 pacotes`).
+
+### Listas de necessidades
+- **`listas`**: uma barraquinha ou evento. `ABERTA` → `ENCERRADA` ou `CANCELADA`.
+- **`itens_lista`**: o que a lista precisa (um registro por item).
+- **`reservas`**: quantidade da dispensa separada para um item da lista. `ATIVA` → `CONSUMIDA` (virou baixa) ou `LIBERADA` (voltou ao disponível).
+
+### Inventário de itens (patrimônio)
+- **`itens_patrimonio`**: equipamentos, móveis e utensílios, com quantidade (`Cadeira plástica`: 50; `Projetor`: 1).
+- **`emprestimos_item`**: empréstimo de uma quantidade de um item. A devolução é sempre total.
+
+## Como os saldos são calculados
+
+Os saldos **não ficam gravados**: são calculados a partir do histórico, o que garante a auditoria e evita divergências.
+
+```
+estoque físico (item)  = Σ ENTRADA − Σ BAIXA          (movimentacoes_estoque)
+reservado (item)       = Σ reservas ATIVAS            (reservas → itens_lista)
+disponível (item)      = estoque físico − reservado
+
+extrato da lista       = por item: necessária x reservada → o que falta
+
+patrimônio disponível  = quantidade_total − Σ emprestimos_item em aberto
+```
+
+Movimentações do tipo `RESERVA` e `LIBERACAO` são só registro (auditoria). Não alteram o estoque físico.
+
+Para 3 usuários e poucos milhares de movimentações, as somas são instantâneas. Se um dia ficarem lentas, dá para manter um saldo gravado, atualizado na mesma transação.
+
+## Regras garantidas pelo banco
+
+| Regra | Como |
+|---|---|
+| Um empréstimo em aberto por molho, por chave | Índice único parcial `WHERE devolvido_em IS NULL` |
+| Empréstimo de chave: molho **ou** chave | `CHECK (num_nonnulls(molho_id, chave_id) = 1)` |
+| Devolução prevista depois do empréstimo; devolução registrada com o usuário | `CHECK` nas datas e em `devolvido_em` / `devolucao_registrada_por_id` |
+| Quantidades e fatores positivos | `CHECK (> 0)` |
+| Telefone só com dígitos | `CHECK (telefone ~ '^[0-9]{10,15}$')` |
+| Apelidos normalizados | `CHECK (apelido = lower(btrim(apelido)))` |
+| Embalagem sem fator fixo; demais com fator | `CHECK` em `unidades` |
+| Lista aberta ⇔ sem data de encerramento; reserva ativa ⇔ sem data de finalização | `CHECK` |
+| Histórico protegido | FKs com `RESTRICT` (exceto apelidos, conversões e itens de lista, que acompanham o pai) |
+
+> As `CHECK` constraints ficam escritas à mão na migration `modelo_inicial`, porque o `schema.prisma` não as representa. O Prisma não tenta removê-las nas migrations seguintes.
+
+## Seed
+
+`npm run db:seed` (idempotente: pode rodar várias vezes):
+- **Unidades canônicas e apelidos**: definidos em [`prisma/seed/unidades.ts`](../prisma/seed/unidades.ts).
+- **Usuários**: lidos de `prisma/seed/usuarios.json`, que **não vai para o Git** (o repositório é público). Modelo: [`usuarios.example.json`](../prisma/seed/usuarios.example.json).

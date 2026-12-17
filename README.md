@@ -27,7 +27,12 @@ docker compose ps          # espere o STATUS ficar "healthy"
 # 4. Aplica as migrations no banco (cria/atualiza as tabelas)
 npm run prisma:migrate
 
-# 5. Sobe a API em modo watch (recarrega ao salvar)
+# 5. Carga inicial: unidades de medida e usuários
+#    Os usuários vêm de prisma/seed/usuarios.json, que fica fora do Git:
+cp prisma/seed/usuarios.example.json prisma/seed/usuarios.json   # e edite
+npm run db:seed
+
+# 6. Sobe a API em modo watch (recarrega ao salvar)
 npm run dev
 ```
 
@@ -51,6 +56,8 @@ Para conferir: abra http://localhost:3000/health. A resposta deve ser `{"status"
 | `npm run db:up` / `db:down` | Atalhos para `docker compose up -d` / `down` |
 | `npm run prisma:migrate` | Cria e aplica migrations (`prisma migrate dev`) |
 | `npm run prisma:generate` | Regenera o Prisma Client após mudar o `schema.prisma` |
+| `npm run db:seed` | Carga inicial (unidades e usuários); pode rodar várias vezes |
+| `npm run db:reset` | **Apaga o banco**, reaplica as migrations e roda o seed |
 | `npm run prisma:studio` | Interface web para ver os dados |
 
 > **npm 10 (Node 22):** `npm ci` funciona normalmente, mas `npm install <pacote>` pode falhar com

@@ -97,7 +97,7 @@ O prompt gerado na conversa ".NET vs Node" serviu apenas de contexto. Ele contra
 ### 4.6 Lembretes de devolução ✅ DECIDIDO
 - Job agendado que avisa, pelo Telegram, sobre empréstimos (chaves e itens) com devolução atrasada.
 
-### 4.7 Modelo de dados inicial (rascunho)
+### 4.7 Modelo de dados ✅ DECIDIDO (Fase 1)
 
 | Grupo | Tabelas |
 |---|---|
@@ -108,7 +108,16 @@ O prompt gerado na conversa ".NET vs Node" serviu apenas de contexto. Ele contra
 | Dispensa | `itens_catalogo` (unidade base), `item_apelidos`, `item_conversoes`, `movimentacoes_estoque`, `listas`, `itens_lista`, `reservas` |
 | Inventário | `itens_patrimonio`, `emprestimos_item` |
 
-> O detalhamento de colunas e constraints será feito na Fase 1.
+Detalhamento (colunas, constraints, diagrama e cálculo dos saldos): [modelo-dados.md](modelo-dados.md).
+
+Decisões tomadas na modelagem (16/12/2026):
+- **Papéis:** `ADMIN` gerencia cadastros; `OPERADOR` registra o dia a dia.
+- **Dono do molho:** uma **pessoa** (cadastro de pessoas), não um usuário do sistema.
+- **Empréstimo de chaves:** de um **molho inteiro ou de uma chave avulsa**.
+- **Patrimônio com quantidade:** ex.: *Cadeira plástica* com 50 unidades, das quais se emprestam 10. Itens únicos têm quantidade 1.
+- **Unidades com grandeza:** além das conversões por item (4.1), unidades da mesma grandeza convertem entre si por um fator fixo (`500 g` → `0,5 kg`; `1 dúzia` → `12 un`). Embalagens (pacote, caixa) continuam dependendo do item.
+- **Saldos calculados**, não gravados: estoque físico = entradas − baixas; disponível = físico − reservas ativas.
+- **Exclusão lógica** (`ativo = false`) nos cadastros, para preservar o histórico.
 
 ---
 

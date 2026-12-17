@@ -37,3 +37,6 @@ CLAUDE.md
 
 # Prisma Client gerado (npm run prisma:generate)
 src/generated/
+
+# Usuários reais do seed (o repositório é público)
+prisma/seed/usuarios.json
