@@ -8,6 +8,7 @@ import { criarValidationPipe } from './common/erros/erro-validacao.js';
 import { FiltroExcecoes } from './common/erros/filtro-excecoes.js';
 import { validateEnv } from './config/env.validation.js';
 import { HealthController } from './health/health.controller.js';
+import { InventarioModule } from './inventario/inventario.module.js';
 import { PessoasModule } from './pessoas/pessoas.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { UsuariosModule } from './usuarios/usuarios.module.js';
@@ -22,6 +23,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     PessoasModule,
     UsuariosModule,
     ChavesModule,
+    InventarioModule,
   ],
   controllers: [HealthController],
   providers: [

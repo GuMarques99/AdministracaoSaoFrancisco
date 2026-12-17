@@ -13,6 +13,10 @@ import {
   PessoaResumoDto,
   resumirPessoa,
 } from '../pessoas/pessoa-resumo.dto.js';
+import {
+  SELECAO_USUARIO,
+  UsuarioResumoDto,
+} from '../usuarios/usuario-resumo.dto.js';
 
 /** Informe molhoId (molho inteiro) ou chaveId (chave avulsa), nunca os dois. */
 export class EmprestarChaveDto {
@@ -74,13 +78,6 @@ export class ChaveResumoDto {
   identificacao: string;
 }
 
-export class UsuarioResumoDto {
-  /** @example 1 */
-  id: number;
-  /** @example 'João' */
-  nome: string;
-}
-
 export class EmprestimoChaveDto {
   /** @example 1 */
   id: number;
@@ -100,15 +97,14 @@ export class EmprestimoChaveDto {
   devolucaoRegistradaPor: UsuarioResumoDto | null;
 }
 
-const USUARIO = { select: { id: true, nome: true } } as const;
 const MOLHO = { select: { id: true, nome: true } } as const;
 
 export const DETALHES_EMPRESTIMO = {
   molho: MOLHO,
   chave: { select: { id: true, identificacao: true, molho: MOLHO } },
   pessoa: true,
-  registradoPor: USUARIO,
-  devolucaoRegistradaPor: USUARIO,
+  registradoPor: SELECAO_USUARIO,
+  devolucaoRegistradaPor: SELECAO_USUARIO,
 } satisfies Prisma.EmprestimoChaveInclude;
 
 export type EmprestimoDetalhado = Prisma.EmprestimoChaveGetPayload<{

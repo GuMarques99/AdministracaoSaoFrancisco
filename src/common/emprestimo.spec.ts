@@ -1,6 +1,7 @@
 import { ErroValidacao } from './erros/erro-validacao.js';
 import {
   estaAtrasado,
+  exigirDatasValidas,
   exigirPrazoFuturo,
   filtroEmprestimo,
 } from './emprestimo.js';
@@ -41,5 +42,27 @@ describe('exigirPrazoFuturo', () => {
     expect(() => exigirPrazoFuturo(DEPOIS, AGORA)).not.toThrow();
     expect(() => exigirPrazoFuturo(AGORA, AGORA)).toThrow(ErroValidacao);
     expect(() => exigirPrazoFuturo(ANTES, AGORA)).toThrow(ErroValidacao);
+  });
+});
+
+describe('exigirDatasValidas', () => {
+  const MUITO_ANTES = new Date('2026-12-15T12:00:00Z');
+
+  it.each([
+    ['começa agora, prazo futuro', AGORA, DEPOIS],
+    ['registro atrasado, prazo futuro', ANTES, DEPOIS],
+    ['registro atrasado, prazo já vencido', MUITO_ANTES, ANTES],
+  ])('aceita: %s', (_caso, emprestadoEm, prazo) => {
+    expect(() => exigirDatasValidas(emprestadoEm, prazo, AGORA)).not.toThrow();
+  });
+
+  it.each([
+    ['início no futuro', DEPOIS, new Date('2026-12-20T12:00:00Z')],
+    ['prazo antes do início', AGORA, ANTES],
+    ['prazo igual ao início', ANTES, ANTES],
+  ])('recusa: %s', (_caso, emprestadoEm, prazo) => {
+    expect(() => exigirDatasValidas(emprestadoEm, prazo, AGORA)).toThrow(
+      ErroValidacao,
+    );
   });
 });

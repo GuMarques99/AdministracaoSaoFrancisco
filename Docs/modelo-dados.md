@@ -8,7 +8,7 @@
 | Tema | Regra |
 |---|---|
 | Nomes | Tabelas e colunas em `snake_case`, em português. No código (Prisma), models em `PascalCase` singular e campos em `camelCase` |
-| Chaves primárias | `id` inteiro autoincremento. `BIGINT` nas tabelas de histórico (`auditoria`, `movimentacoes_estoque`) |
+| Chaves primárias | `id` inteiro autoincremento. `BIGINT` nas tabelas de histórico (`auditoria`, `movimentacoes_estoque`, `movimentacoes_patrimonio`) |
 | Datas | `timestamptz` (com fuso). `criado_em` e `atualizado_em` nos cadastros |
 | Exclusão | Cadastros não são apagados: `ativo = false`. As FKs usam `RESTRICT` para proteger o histórico |
 | Quantidades da dispensa | `numeric(12,3)`, **sempre na unidade base do item** |
@@ -43,6 +43,9 @@ erDiagram
     itens_lista ||--o{ reservas : "reserva"
     reservas ||--o{ movimentacoes_estoque : "gera"
 
+    itens_patrimonio ||--o{ movimentacoes_patrimonio : "movimenta"
+    motivos_patrimonio ||--o{ movimentacoes_patrimonio : "explica"
+    usuarios ||--o{ movimentacoes_patrimonio : "registra"
     itens_patrimonio ||--o{ emprestimos_item : "emprestado"
     pessoas ||--o{ emprestimos_item : "pega"
     usuarios ||--o{ emprestimos_item : "registra"
@@ -156,7 +159,22 @@ erDiagram
         int id PK
         varchar nome UK
         categoria_patrimonio categoria
-        int quantidade_total
+    }
+    motivos_patrimonio {
+        int id PK
+        varchar codigo UK
+        varchar nome
+        tipo_movimentacao_patrimonio tipo
+        bool ativo
+    }
+    movimentacoes_patrimonio {
+        bigint id PK
+        int item_patrimonio_id FK
+        tipo_movimentacao_patrimonio tipo
+        int motivo_id FK
+        int variacao
+        int quantidade_contada
+        int usuario_id FK
     }
     emprestimos_item {
         int id PK
@@ -204,8 +222,19 @@ erDiagram
 - **`reservas`**: quantidade da dispensa separada para um item da lista. `ATIVA` → `CONSUMIDA` (virou baixa) ou `LIBERADA` (voltou ao disponível).
 
 ### Inventário de itens (patrimônio)
-- **`itens_patrimonio`**: equipamentos, móveis e utensílios, com quantidade (`Cadeira plástica`: 50; `Projetor`: 1).
-- **`emprestimos_item`**: empréstimo de uma quantidade de um item. A devolução é sempre total.
+- **`itens_patrimonio`**: equipamentos, móveis e utensílios. A quantidade não fica gravada no item: é a soma das movimentações (`Cadeira plástica`: 50; `Projetor`: 1).
+- **`movimentacoes_patrimonio`**: histórico da quantidade de cada item. Só recebe linhas novas; um erro se corrige com outra movimentação. A ordem é a do registro (`id`). Empréstimos não entram aqui, porque não mudam o total.
+  - `INVENTARIO`: uma contagem. A primeira, gravada com o cadastro do item, é o **inventário inicial**. Nas seguintes, informa-se só o que foi encontrado (`quantidade_contada`), sem as emprestadas, e o sistema lança a diferença, mesmo que seja zero;
+  - `ENTRADA` e `SAIDA`: têm um motivo e uma observação livre;
+  - se uma unidade emprestada se perdeu, registre a devolução e depois a saída.
+- **`motivos_patrimonio`**: por que a quantidade mudou (`Extraviado`, `Compra`). A lista vem do seed e o motivo define se é entrada ou saída.
+- **`emprestimos_item`**: empréstimo de uma quantidade de um item. A devolução é sempre total. As demais regras ficam no serviço, que trava o item durante a operação:
+  - a falta de saldo **não** impede o registro: o empréstimo já aconteceu. O disponível fica negativo e mostra que o cadastro precisa de acerto;
+  - o total pode ser zero (item sem saldo) ou menor que a quantidade emprestada;
+  - o registro pode ser atrasado: a data do empréstimo é opcional (padrão: agora) e o prazo pode já ter vencido;
+  - item ou pessoa excluídos não entram em empréstimos novos;
+  - não se exclui um item com empréstimo em aberto.
+- **Acesso:** `ADMIN` cadastra itens; `ADMIN` e `OPERADOR` consultam, emprestam, devolvem, registram entradas e saídas e fazem contagens.
 
 ## Como os saldos são calculados
 
@@ -218,7 +247,8 @@ disponível (item)      = estoque físico − reservado
 
 extrato da lista       = por item: necessária x reservada → o que falta
 
-patrimônio disponível  = quantidade_total − Σ emprestimos_item em aberto
+patrimônio total       = Σ variacao                   (movimentacoes_patrimonio)
+patrimônio disponível  = total − Σ emprestimos_item em aberto
 ```
 
 Movimentações do tipo `RESERVA` e `LIBERACAO` são só registro (auditoria). Não alteram o estoque físico.
@@ -233,16 +263,18 @@ Para 3 usuários e poucos milhares de movimentações, as somas são instantâne
 | Empréstimo de chave: molho **ou** chave | `CHECK (num_nonnulls(molho_id, chave_id) = 1)` |
 | Devolução prevista depois do empréstimo; devolução registrada com o usuário | `CHECK` nas datas e em `devolvido_em` / `devolucao_registrada_por_id` |
 | Quantidades e fatores positivos | `CHECK (> 0)` |
+| Movimentação do patrimônio: sinal conforme o tipo; motivo só em entrada e saída; quantidade contada só na contagem | `CHECK` em `movimentacoes_patrimonio` |
 | Telefone só com dígitos | `CHECK (telefone ~ '^[0-9]{10,15}$')` |
 | Apelidos normalizados | `CHECK (apelido = lower(btrim(apelido)))` |
 | Embalagem sem fator fixo; demais com fator | `CHECK` em `unidades` |
 | Lista aberta ⇔ sem data de encerramento; reserva ativa ⇔ sem data de finalização | `CHECK` |
 | Histórico protegido | FKs com `RESTRICT` (exceto apelidos, conversões e itens de lista, que acompanham o pai) |
 
-> As `CHECK` constraints ficam escritas à mão na migration `modelo_inicial`, porque o `schema.prisma` não as representa. O Prisma não tenta removê-las nas migrations seguintes.
+> As `CHECK` constraints ficam escritas à mão nas migrations, porque o `schema.prisma` não as representa. O Prisma não tenta removê-las nas migrations seguintes.
 
 ## Seed
 
 `npm run db:seed` (idempotente: pode rodar várias vezes):
 - **Unidades canônicas e apelidos**: definidos em [`prisma/seed/unidades.ts`](../prisma/seed/unidades.ts).
+- **Motivos do patrimônio**: definidos em [`prisma/seed/motivos-patrimonio.ts`](../prisma/seed/motivos-patrimonio.ts). Um motivo retirado da lista fica inativo, sem sumir do histórico.
 - **Usuários**: lidos de `prisma/seed/usuarios.json`, que **não vai para o Git** (o repositório é público). Modelo: [`usuarios.example.json`](../prisma/seed/usuarios.example.json).
