@@ -93,6 +93,10 @@ O prompt gerado na conversa ".NET vs Node" serviu apenas de contexto. Ele contra
 ### 4.5 Pessoas externas ✅ DECIDIDO
 - Quem recebe empréstimos (chaves ou itens) não é usuário do sistema.
 - Haverá um cadastro de **pessoas** com **dados mínimos** (nome e telefone).
+- `ADMIN` e `OPERADOR` podem consultar, cadastrar, alterar e excluir pessoas. Decidido em 17/12/2026.
+- Uma pessoa **com pendência não pode ser excluída**: empréstimo em aberto ou molho ativo em seu nome. Decidido em 17/12/2026.
+- O telefone **não é único** entre pessoas.
+- A busca filtra em memória, sem paginação. Se o volume exigir, passa a ser paginada no banco.
 
 ### 4.6 Lembretes de devolução ✅ DECIDIDO
 - Job agendado que avisa, pelo Telegram, sobre empréstimos (chaves e itens) com devolução atrasada.
@@ -117,7 +121,7 @@ Decisões tomadas na modelagem (16/12/2026):
 - **Patrimônio com quantidade:** ex.: *Cadeira plástica* com 50 unidades, das quais se emprestam 10. Itens únicos têm quantidade 1.
 - **Unidades com grandeza:** além das conversões por item (4.1), unidades da mesma grandeza convertem entre si por um fator fixo (`500 g` → `0,5 kg`; `1 dúzia` → `12 un`). Embalagens (pacote, caixa) continuam dependendo do item.
 - **Saldos calculados**, não gravados: estoque físico = entradas − baixas; disponível = físico − reservas ativas.
-- **Exclusão lógica** (`ativo = false`) nos cadastros, para preservar o histórico.
+- **Toda exclusão é lógica** (`ativo = false` nos cadastros), para preservar o histórico. Reforçado em 17/12/2026.
 
 ---
 
