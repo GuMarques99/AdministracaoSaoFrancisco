@@ -1,0 +1,10 @@
+{
+  // Agrupa visualmente os arquivos de configuração da raiz no Explorer.
+  // Nada é movido no disco: as ferramentas continuam achando tudo na raiz.
+  "explorer.fileNesting.enabled": true,
+  "explorer.fileNesting.expand": false,
+  "explorer.fileNesting.patterns": {
+    "package.json": "package-lock.json, tsconfig*.json, *.tsbuildinfo, nest-cli.json, eslint.config.*, .prettierrc*, vitest.config*.ts, prisma.config.ts, .gitignore, .gitattributes",
+    "docker-compose.yml": ".env, .env.example, Dockerfile*, .dockerignore, docker-compose.*.yml"
+  }
+}

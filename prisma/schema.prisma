@@ -1,0 +1,11 @@
+// Schema do banco. Os modelos (tabelas) entram na Fase 1 (issue #3).
+// Docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}

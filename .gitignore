@@ -34,3 +34,6 @@ Thumbs.db
 .swarm/
 .mcp.json
 CLAUDE.md
+
+# Prisma Client gerado (npm run prisma:generate)
+src/generated/

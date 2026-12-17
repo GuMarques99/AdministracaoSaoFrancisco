@@ -1,0 +1,3 @@
+-- Migration inicial vazia (Fase 0, issue #2).
+-- Serve para validar a cadeia Docker -> Postgres -> Prisma Migrate.
+-- As tabelas do domínio entram na Fase 1 (issue #3).
