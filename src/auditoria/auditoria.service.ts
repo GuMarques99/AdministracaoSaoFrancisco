@@ -12,6 +12,16 @@ export interface Ator {
   canal: CanalOrigem;
 }
 
+/** Para operações que precisam de um usuário responsável (ex.: empréstimos). */
+export function exigirUsuario({ usuarioId }: Ator): number {
+  if (usuarioId === null) {
+    throw new Error(
+      'Operação exige um usuário: o sistema não pode registrá-la',
+    );
+  }
+  return usuarioId;
+}
+
 export interface RegistroAuditoria {
   acao: AcaoAuditoria;
   /** Nome da tabela. Ex.: 'pessoas'. */
