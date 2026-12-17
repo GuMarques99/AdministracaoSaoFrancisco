@@ -1,0 +1,39 @@
+# Ambiente de DESENVOLVIMENTO: só o PostgreSQL roda em container.
+# A aplicação NestJS roda direto no Windows (npm run dev).
+#
+#   docker compose up -d     sobe o banco em segundo plano
+#   docker compose ps        mostra o estado (espere "healthy")
+#   docker compose logs -f   acompanha os logs
+#   docker compose down      para e remove o container (os dados ficam no volume)
+#
+# As variáveis ${...} vêm do arquivo .env na raiz (ver .env.example).
+
+name: sao-francisco
+
+services:
+  db:
+    # Versão maior fixada: atualizações menores (18.x) entram no próximo pull,
+    # mas a 19 só entra quando trocarmos a tag de propósito.
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      # ":?" faz o compose falhar com essa mensagem se a variável não existir.
+      POSTGRES_USER: ${POSTGRES_USER:?defina POSTGRES_USER no .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      POSTGRES_DB: ${POSTGRES_DB:?defina POSTGRES_DB no .env}
+    ports:
+      # <ip da sua máquina>:<porta na sua máquina>:<porta no container>
+      # 127.0.0.1 faz o banco aceitar conexões só deste computador.
+      - '127.0.0.1:${DB_PORT:-5432}:5432'
+    volumes:
+      # A partir do Postgres 18 o volume é montado em /var/lib/postgresql
+      # (antes era /var/lib/postgresql/data).
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres_data:
