@@ -27,7 +27,7 @@ docker compose ps          # espere o STATUS ficar "healthy"
 # 4. Aplica as migrations no banco (cria/atualiza as tabelas)
 npm run prisma:migrate
 
-# 5. Carga inicial: unidades de medida, motivos do patrimônio e usuários
+# 5. Carga inicial: unidades, catálogo da dispensa, motivos do patrimônio e usuários
 #    Os usuários vêm de prisma/seed/usuarios.json, que fica fora do Git:
 cp prisma/seed/usuarios.example.json prisma/seed/usuarios.json   # e edite
 npm run db:seed
@@ -76,7 +76,7 @@ O campo `erro` é um código estável: `VALIDACAO`, `NAO_AUTENTICADO`, `ACESSO_N
 | `npm run db:up` / `db:down` | Atalhos para `docker compose up -d` / `down` |
 | `npm run prisma:migrate` | Cria e aplica migrations (`prisma migrate dev`) |
 | `npm run prisma:generate` | Regenera o Prisma Client após mudar o `schema.prisma` |
-| `npm run db:seed` | Carga inicial (unidades, motivos do patrimônio e usuários); pode rodar várias vezes |
+| `npm run db:seed` | Carga inicial (unidades, catálogo da dispensa, motivos do patrimônio e usuários); pode rodar várias vezes |
 | `npm run db:reset` | **Apaga o banco**, reaplica as migrations e roda o seed |
 | `npm run prisma:studio` | Interface web para ver os dados |
 | `npm run chave-api -- <criar\|listar\|revogar>` | Gerencia as API keys dos usuários |

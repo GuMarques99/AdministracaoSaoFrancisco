@@ -1,11 +1,12 @@
-// Carga inicial: unidades canônicas, apelidos, motivos do patrimônio e usuários.
-// Idempotente: pode rodar várias vezes (usa upsert).
+// Carga inicial: unidades, catálogo da dispensa, motivos do patrimônio e usuários.
+// Idempotente: pode rodar várias vezes.
 //   npm run db:seed
 import 'dotenv/config';
 import { fileURLToPath } from 'node:url';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../src/generated/prisma/client.js';
 import { normalizarTermo } from '../../src/common/texto.js';
+import { CATALOGO } from './catalogo.js';
 import { MOTIVOS_PATRIMONIO } from './motivos-patrimonio.js';
 import { UNIDADES } from './unidades.js';
 import { lerUsuarios } from './usuarios.js';
@@ -43,6 +44,51 @@ async function seedUnidades(): Promise<void> {
     }
   }
   console.log(`✔ ${UNIDADES.length} unidades e seus apelidos`);
+}
+
+/** Só acrescenta: o que já está no banco (ou foi editado pela API) é mantido. */
+async function seedCatalogo(): Promise<void> {
+  const unidades = new Map(
+    (await prisma.unidade.findMany()).map((u) => [u.sigla, u.id]),
+  );
+  const idDaUnidade = (sigla: string): number => {
+    const id = unidades.get(sigla);
+    if (id === undefined) throw new Error(`Unidade "${sigla}" não existe`);
+    return id;
+  };
+
+  for (const { nome, unidadeBase, apelidos, conversoes } of CATALOGO) {
+    const unidadeBaseId = idDaUnidade(unidadeBase);
+    const termos = [...new Set([nome, ...apelidos].map(normalizarTermo))];
+
+    await prisma.$transaction(async (tx) => {
+      const existente = await tx.itemApelido.findUnique({
+        where: { apelido: normalizarTermo(nome) },
+        include: { item: true },
+      });
+      const item =
+        existente?.item ??
+        (await tx.itemCatalogo.create({ data: { nome, unidadeBaseId } }));
+      if (item.unidadeBaseId !== unidadeBaseId) {
+        console.warn(`⚠ ${nome}: unidade base diferente no banco; mantido`);
+        return;
+      }
+
+      await tx.itemApelido.createMany({
+        data: termos.map((apelido) => ({ itemId: item.id, apelido })),
+        skipDuplicates: true,
+      });
+      await tx.itemConversao.createMany({
+        data: Object.entries(conversoes).map(([sigla, fator]) => ({
+          itemId: item.id,
+          unidadeId: idDaUnidade(sigla),
+          fator,
+        })),
+        skipDuplicates: true,
+      });
+    });
+  }
+  console.log(`✔ ${CATALOGO.length} itens do catálogo da dispensa`);
 }
 
 async function seedMotivos(): Promise<void> {
@@ -85,6 +131,7 @@ async function seedUsuarios(): Promise<void> {
 
 async function main(): Promise<void> {
   await seedUnidades();
+  await seedCatalogo();
   await seedMotivos();
   await seedUsuarios();
 }

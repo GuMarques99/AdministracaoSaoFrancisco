@@ -7,6 +7,7 @@ import { ChavesModule } from './chaves/chaves.module.js';
 import { criarValidationPipe } from './common/erros/erro-validacao.js';
 import { FiltroExcecoes } from './common/erros/filtro-excecoes.js';
 import { validateEnv } from './config/env.validation.js';
+import { DispensaModule } from './dispensa/dispensa.module.js';
 import { HealthController } from './health/health.controller.js';
 import { InventarioModule } from './inventario/inventario.module.js';
 import { PessoasModule } from './pessoas/pessoas.module.js';
@@ -24,6 +25,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     UsuariosModule,
     ChavesModule,
     InventarioModule,
+    DispensaModule,
   ],
   controllers: [HealthController],
   providers: [

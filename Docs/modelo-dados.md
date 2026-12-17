@@ -215,8 +215,15 @@ erDiagram
 
 ### Dispensa
 - **`itens_catalogo`**: catálogo fechado de itens, cada um com a sua unidade base.
-- **`item_apelidos`**: sinônimos que levam ao item canônico (`tomate italiano` → Tomate).
-- **`item_conversoes`**: embalagens próprias do item (Arroz: `1 pacote = 5 kg`).
+- **`item_apelidos`**: sinônimos que levam ao item canônico (`tomate italiano` → Tomate). O próprio nome, normalizado, também fica aqui: assim o banco impede que o nome de um item seja apelido de outro. Os apelidos de um item excluído continuam reservados.
+- **`item_conversoes`**: medidas próprias do item (Arroz: `1 pacote = 5 kg`; Tomate: `1 un = 0,15 kg`). Unidades que já convertem sozinhas não entram.
+- **Resolução** (`ResolucaoService`): transforma o que o usuário escreveu em item canônico e quantidade na unidade base (`2 pacotes de arroz` → Arroz, 10 kg):
+  - a unidade é convertida pela conversão do item, pelo fator da grandeza ou pelos dois juntos (`1 dz` de tomate = 12 un = 1,8 kg);
+  - sem unidade informada, vale Unidade (`10 ovos`);
+  - o resultado tem 3 casas, com a metade arredondada para cima;
+  - item ou unidade não reconhecidos, ou unidade sem conversão para o item, geram erro. O sistema não adivinha.
+- **Unidade base:** não muda depois que o item tem movimentações ou está em listas.
+- **Acesso:** `ADMIN` altera o catálogo; `ADMIN` e `OPERADOR` consultam. As unidades são mantidas só pelo seed.
 - **`movimentacoes_estoque`**: histórico de tudo o que acontece com o estoque. Guarda a quantidade convertida para a unidade base e também como o usuário informou (`2 pacotes`).
 
 ### Listas de necessidades
@@ -279,5 +286,6 @@ Para 3 usuários e poucos milhares de movimentações, as somas são instantâne
 
 `npm run db:seed` (idempotente: pode rodar várias vezes):
 - **Unidades canônicas e apelidos**: definidos em [`prisma/seed/unidades.ts`](../prisma/seed/unidades.ts).
+- **Catálogo da dispensa**: definido em [`prisma/seed/catalogo.ts`](../prisma/seed/catalogo.ts). Por enquanto é uma amostra; a lista real será definida na issue #30. O seed só acrescenta: cria o que falta e mantém o que já está no banco.
 - **Motivos do patrimônio**: definidos em [`prisma/seed/motivos-patrimonio.ts`](../prisma/seed/motivos-patrimonio.ts). Um motivo retirado da lista fica inativo, sem sumir do histórico.
 - **Usuários**: lidos de `prisma/seed/usuarios.json`, que **não vai para o Git** (o repositório é público). Modelo: [`usuarios.example.json`](../prisma/seed/usuarios.example.json).
