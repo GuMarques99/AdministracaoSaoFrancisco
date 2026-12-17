@@ -21,6 +21,7 @@
 ```mermaid
 erDiagram
     usuarios ||--o{ auditoria : "faz"
+    usuarios ||--o{ chaves_api : "autentica com"
     pessoas ||--o{ molhos : "é dona de"
     molhos ||--o{ chaves : "contém"
     molhos ||--o{ emprestimos_chave : "emprestado"
@@ -62,6 +63,13 @@ erDiagram
         varchar entidade
         varchar entidade_id
         jsonb dados
+    }
+    chaves_api {
+        int id PK
+        int usuario_id FK
+        varchar prefixo UK
+        char hash UK
+        timestamptz revogada_em
     }
     pessoas {
         int id PK
@@ -164,7 +172,8 @@ erDiagram
 
 ### Acesso
 - **`usuarios`**: as pessoas autorizadas a usar o sistema. O papel `ADMIN` gerencia cadastros (usuários, catálogo, unidades); `OPERADOR` registra o dia a dia. O `telefone` vincula o contato compartilhado no Telegram ao cadastro e preenche o `telegram_id`.
-- **`auditoria`**: quem fez o quê, por qual canal (`API`, `TELEGRAM`, `SISTEMA`), com os dados antes e depois em `jsonb`.
+- **`auditoria`**: quem fez o quê, por qual canal (`API`, `TELEGRAM`, `SISTEMA`), com os dados antes e depois em `jsonb`. Os serviços gravam pela `AuditoriaService`, de preferência na mesma transação da operação.
+- **`chaves_api`**: as credenciais da API REST, uma ou mais por usuário. Guarda só o `hash` (SHA-256) e um `prefixo` para identificar a chave. Uma chave com `revogada_em` preenchido deixa de funcionar. Criada na migration `chaves_api` (issue #4).
 
 ### Pessoas
 - **`pessoas`**: quem pega emprestado ou é dono de um molho. Não usa o sistema. Dados mínimos: nome e telefone.

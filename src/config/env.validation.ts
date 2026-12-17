@@ -1,8 +1,13 @@
 // Valida as variáveis de ambiente na subida da aplicação: se faltar algo,
 // a API nem sobe (falha rápido, com mensagem clara).
+const AMBIENTES = ['development', 'test', 'production'] as const;
+export type Ambiente = (typeof AMBIENTES)[number];
+
 export interface EnvironmentVariables {
   DATABASE_URL: string;
   PORT: number;
+  /** Opcional; padrão development. Em production o Swagger fica desligado. */
+  NODE_ENV: Ambiente;
 }
 
 export function validateEnv(
@@ -23,5 +28,16 @@ export function validateEnv(
     throw new Error(`PORT inválida: ${String(config.PORT)}`);
   }
 
-  return { DATABASE_URL: databaseUrl, PORT: port };
+  const nodeEnv = config.NODE_ENV ?? 'development';
+  if (typeof nodeEnv !== 'string' || !AMBIENTES.includes(nodeEnv as Ambiente)) {
+    throw new Error(
+      `NODE_ENV inválido: ${JSON.stringify(nodeEnv)} (use ${AMBIENTES.join(', ')})`,
+    );
+  }
+
+  return {
+    DATABASE_URL: databaseUrl,
+    PORT: port,
+    NODE_ENV: nodeEnv as Ambiente,
+  };
 }

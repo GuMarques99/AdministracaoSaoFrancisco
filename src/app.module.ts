@@ -1,5 +1,10 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_FILTER, APP_PIPE } from '@nestjs/core';
+import { AuditoriaModule } from './auditoria/auditoria.module.js';
+import { AuthModule } from './auth/auth.module.js';
+import { criarValidationPipe } from './common/erros/erro-validacao.js';
+import { FiltroExcecoes } from './common/erros/filtro-excecoes.js';
 import { validateEnv } from './config/env.validation.js';
 import { HealthController } from './health/health.controller.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -9,7 +14,14 @@ import { PrismaModule } from './prisma/prisma.module.js';
     // Lê o .env (como o appsettings.json + variáveis de ambiente no ASP.NET Core).
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     PrismaModule,
+    AuditoriaModule,
+    AuthModule,
   ],
   controllers: [HealthController],
+  providers: [
+    // Registrados aqui (e não no main.ts) para valerem também nos testes e2e.
+    { provide: APP_PIPE, useFactory: criarValidationPipe },
+    { provide: APP_FILTER, useClass: FiltroExcecoes },
+  ],
 })
 export class AppModule {}

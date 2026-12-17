@@ -43,6 +43,26 @@ Para conferir: abra http://localhost:3000/health. A resposta deve ser `{"status"
 > Para apagar o banco e começar do zero: `docker compose down -v` (o `-v` remove o volume).
 > A senha só é lida na **primeira** criação do volume. Se trocar a senha no `.env` depois, recrie o volume.
 
+### Autenticação e Swagger
+Toda rota da API exige uma **API key** no header `X-API-Key`. A exceção é o `/health`. Cada usuário tem a própria chave, e o sistema sabe quem fez cada ação (auditoria).
+
+```bash
+# Cria uma chave para um usuário já cadastrado (pelo telefone do seed)
+npm run chave-api -- criar --telefone 5511999999999 --descricao "Meu notebook"
+#   -> mostra a chave UMA única vez: guarde-a
+
+npm run chave-api -- listar                         # chaves, dono, último uso
+npm run chave-api -- revogar --prefixo sf_AbC12dEf  # desativa uma chave
+```
+
+Com a API no ar, a documentação interativa fica em http://localhost:3000/docs. Clique em **Authorize**, cole a chave e teste as rotas. O Swagger só é montado fora de produção (`NODE_ENV` diferente de `production`; o padrão é `development`).
+
+Todo erro segue o mesmo formato:
+```json
+{ "statusCode": 401, "erro": "NAO_AUTENTICADO", "mensagem": "...", "caminho": "/auth/eu", "timestamp": "..." }
+```
+O campo `erro` é um código estável: `VALIDACAO`, `NAO_AUTENTICADO`, `ACESSO_NEGADO`, `NAO_ENCONTRADO`, `CONFLITO`, `REGRA_VIOLADA`, `ERRO_INTERNO` etc. Erros de validação e de regras do banco trazem `detalhes` por campo.
+
 ### Scripts
 | Script | O que faz |
 |---|---|
@@ -59,6 +79,7 @@ Para conferir: abra http://localhost:3000/health. A resposta deve ser `{"status"
 | `npm run db:seed` | Carga inicial (unidades e usuários); pode rodar várias vezes |
 | `npm run db:reset` | **Apaga o banco**, reaplica as migrations e roda o seed |
 | `npm run prisma:studio` | Interface web para ver os dados |
+| `npm run chave-api -- <criar\|listar\|revogar>` | Gerencia as API keys dos usuários |
 
 > **npm 10 (Node 22):** `npm ci` funciona normalmente, mas `npm install <pacote>` pode falhar com
 > `Cannot read properties of null (reading 'edgesOut')` (bug do npm com as dependências do Vitest).
