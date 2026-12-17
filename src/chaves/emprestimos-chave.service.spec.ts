@@ -8,6 +8,7 @@ import { EmprestimosChaveService } from './emprestimos-chave.service.js';
 const ATOR: Ator = { usuarioId: 7, canal: 'API' };
 const AMANHA = new Date(Date.now() + 86_400_000);
 const ONTEM = new Date(Date.now() - 86_400_000);
+const ANTEONTEM = new Date(Date.now() - 2 * 86_400_000);
 const SALAO = { id: 1, nome: 'Salão' };
 const PORTA = { id: 5, identificacao: 'Porta', molho: SALAO };
 const JOSE = { id: 2, nome: 'José', telefone: '5511999999999', ativo: true };
@@ -132,15 +133,82 @@ describe('EmprestimosChaveService', () => {
       });
     });
 
-    it('molho com uma chave fora: só confere o empréstimo do próprio molho', async () => {
-      await emprestar({ molhoId: 1 });
+    it.each([
+      ['molho', { molhoId: 1 }, { devolvidoEm: null, molhoId: 1 }],
+      ['chave', { chaveId: 5 }, { devolvidoEm: null, chaveId: 5 }],
+    ])(
+      '%s: só procura empréstimo da mesma coisa (chave e molho não se misturam)',
+      async (_caso, alvo, where) => {
+        await emprestar(alvo);
+        expect(tx.emprestimoChave.findFirst).toHaveBeenCalledWith({ where });
+        expect(tx.emprestimoChave.update).not.toHaveBeenCalled();
+      },
+    );
 
-      expect(tx.emprestimoChave.findFirst).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { devolvidoEm: null, molhoId: 1 } }),
-      );
+    it('registro atrasado: grava a data informada, mesmo com prazo vencido', async () => {
+      await emprestar({
+        molhoId: 1,
+        emprestadoEm: ANTEONTEM,
+        devolucaoPrevista: ONTEM,
+      });
+      expect(tx.emprestimoChave.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          emprestadoEm: ANTEONTEM,
+          devolucaoPrevista: ONTEM,
+        }) as object,
+      });
     });
 
-    it('trava o molho antes de conferir se está livre', async () => {
+    describe('já emprestado a outra pessoa', () => {
+      const anterior = { id: 40, molhoId: 1, emprestadoEm: ONTEM };
+      beforeEach(() =>
+        tx.emprestimoChave.findFirst.mockResolvedValue(anterior),
+      );
+
+      it('repasse: encerra o anterior, audita e só depois abre o novo', async () => {
+        await emprestar({ molhoId: 1 });
+
+        const { data } = tx.emprestimoChave.create.mock.calls[0][0] as {
+          data: { emprestadoEm: Date; devolvidoEm?: Date };
+        };
+        expect(data.devolvidoEm).toBeUndefined();
+        expect(tx.emprestimoChave.update).toHaveBeenCalledWith({
+          where: { id: 40 },
+          data: { devolvidoEm: data.emprestadoEm, devolucaoRegistradaPorId: 7 },
+        });
+        // O índice único do banco não aceita os dois em aberto.
+        expect(
+          tx.emprestimoChave.update.mock.invocationCallOrder[0],
+        ).toBeLessThan(tx.emprestimoChave.create.mock.invocationCallOrder[0]);
+        expect(auditoria.registrar).toHaveBeenNthCalledWith(
+          1,
+          ATOR,
+          expect.objectContaining({ acao: 'ATUALIZAR', entidadeId: 40 }),
+          tx,
+        );
+        expect(auditoria.registrar).toHaveBeenNthCalledWith(
+          2,
+          ATOR,
+          expect.objectContaining({ acao: 'CRIAR', entidadeId: 50 }),
+          tx,
+        );
+      });
+
+      it('registro de algo anterior: nasce encerrado, e o atual não muda', async () => {
+        await emprestar({ molhoId: 1, emprestadoEm: ANTEONTEM });
+
+        expect(tx.emprestimoChave.update).not.toHaveBeenCalled();
+        expect(tx.emprestimoChave.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            emprestadoEm: ANTEONTEM,
+            devolvidoEm: ONTEM,
+            devolucaoRegistradaPorId: 7,
+          }) as object,
+        });
+      });
+    });
+
+    it('trava o molho antes de procurar o empréstimo em aberto', async () => {
       await emprestar({ chaveId: 5 });
 
       expect(tx.$queryRaw.mock.calls[0]?.[1]).toBe(1);
@@ -152,17 +220,12 @@ describe('EmprestimosChaveService', () => {
     it.each([
       ['nem molho nem chave', {}],
       ['molho e chave juntos', { molhoId: 1, chaveId: 5 }],
-      ['prazo no passado', { molhoId: 1, devolucaoPrevista: ONTEM }],
+      [
+        'prazo vencido sem data de início',
+        { molhoId: 1, devolucaoPrevista: ONTEM },
+      ],
+      ['início no futuro', { molhoId: 1, emprestadoEm: AMANHA }],
     ])('400: %s', (_caso, extra) => recusa(extra, ErroValidacao));
-
-    it.each([
-      ['molho já emprestado', { molhoId: 1 }, {}, /molho já está.*José/],
-      ['chave já emprestada', { chaveId: 5 }, DA_CHAVE, /chave já está.*José/],
-      ['molho da chave está fora', { chaveId: 5 }, {}, /molho desta chave/],
-    ])('409: %s', async (_caso, alvo, aberto, mensagem) => {
-      tx.emprestimoChave.findFirst.mockResolvedValue(emprestimo(aberto));
-      await recusa(alvo, ConflictException, mensagem);
-    });
 
     it('409: pessoa excluída', async () => {
       tx.pessoa.findUnique.mockResolvedValue({ ...JOSE, ativo: false });

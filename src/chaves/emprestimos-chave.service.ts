@@ -8,9 +8,9 @@ import {
   AuditoriaService,
   exigirUsuario,
 } from '../auditoria/auditoria.service.js';
-import { exigirPrazoFuturo, filtroEmprestimo } from '../common/emprestimo.js';
+import { exigirDatasValidas, filtroEmprestimo } from '../common/emprestimo.js';
 import { ErroValidacao } from '../common/erros/erro-validacao.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { EmprestimoChave, Prisma } from '../generated/prisma/client.js';
 import { exigirPessoaAtiva } from '../pessoas/pessoa-ativa.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -63,17 +63,33 @@ export class EmprestimosChaveService {
     );
   }
 
+  /**
+   * Não recusa o que já está emprestado: se a mesma coisa (o molho ou a chave)
+   * passou de uma pessoa para outra, o empréstimo anterior é encerrado. Uma
+   * chave avulsa e o molho dela são coisas diferentes: os dois ficam em aberto.
+   */
   emprestar(ator: Ator, dados: EmprestarChaveDto): Promise<EmprestimoChaveDto> {
     const { molhoId, chaveId, pessoaId, devolucaoPrevista } = dados;
     const registradoPorId = exigirUsuario(ator);
 
     return this.prisma.$transaction(async (tx) => {
-      const agora = new Date();
-      exigirPrazoFuturo(devolucaoPrevista, agora);
-      if (molhoId && !chaveId) await exigirMolhoLivre(tx, molhoId);
-      else if (chaveId && !molhoId) await exigirChaveLivre(tx, chaveId);
+      if (molhoId && !chaveId) await travarMolhoAtivo(tx, molhoId);
+      else if (chaveId && !molhoId) await travarChaveAtiva(tx, chaveId);
       else throw erroDeAlvo();
       await exigirPessoaAtiva(tx, pessoaId);
+
+      // Depois da trava: em pedidos simultâneos, a ordem das datas é a da fila.
+      const agora = new Date();
+      const emprestadoEm = dados.emprestadoEm ?? agora;
+      exigirDatasValidas(emprestadoEm, devolucaoPrevista, agora);
+
+      const aberto = await travarEmprestimoAberto(tx, { molhoId, chaveId });
+      // Registro atrasado de algo anterior ao empréstimo em aberto: quem está
+      // com o molho ou a chave não muda, e o novo já nasce encerrado.
+      const anterior = aberto !== null && emprestadoEm < aberto.emprestadoEm;
+      if (aberto && !anterior) {
+        await this.encerrar(tx, ator, aberto, emprestadoEm);
+      }
 
       const depois = await tx.emprestimoChave.create({
         data: {
@@ -81,9 +97,13 @@ export class EmprestimosChaveService {
           chaveId,
           pessoaId,
           registradoPorId,
-          emprestadoEm: agora,
+          emprestadoEm,
           devolucaoPrevista,
           observacao: dados.observacao || null,
+          ...(anterior && {
+            devolvidoEm: aberto.emprestadoEm,
+            devolucaoRegistradaPorId: registradoPorId,
+          }),
         },
       });
       await this.auditoria.registrar(
@@ -101,8 +121,6 @@ export class EmprestimosChaveService {
   }
 
   devolver(ator: Ator, id: number): Promise<EmprestimoChaveDto> {
-    const devolucaoRegistradaPorId = exigirUsuario(ator);
-
     return this.prisma.$transaction(async (tx) => {
       // Trava o empréstimo: duas devoluções simultâneas não passam.
       await tx.$queryRaw`SELECT id FROM emprestimos_chave WHERE id = ${id} FOR UPDATE`;
@@ -112,30 +130,36 @@ export class EmprestimosChaveService {
       if (antes.devolvidoEm) {
         throw new ConflictException('A devolução já foi registrada');
       }
-      const depois = await tx.emprestimoChave.update({
-        where: { id },
-        data: { devolvidoEm: new Date(), devolucaoRegistradaPorId },
-      });
-      await this.auditoria.registrar(
-        ator,
-        {
-          acao: 'ATUALIZAR',
-          entidade: ENTIDADE,
-          entidadeId: id,
-          dados: { antes, depois },
-        },
-        tx,
-      );
+      await this.encerrar(tx, ator, antes, new Date());
       return detalhar(tx, id);
     });
   }
+
+  /** Grava a devolução e audita (antes/depois) na mesma transação. */
+  private async encerrar(
+    tx: Prisma.TransactionClient,
+    ator: Ator,
+    antes: EmprestimoChave,
+    devolvidoEm: Date,
+  ): Promise<void> {
+    const depois = await tx.emprestimoChave.update({
+      where: { id: antes.id },
+      data: { devolvidoEm, devolucaoRegistradaPorId: exigirUsuario(ator) },
+    });
+    await this.auditoria.registrar(
+      ator,
+      {
+        acao: 'ATUALIZAR',
+        entidade: ENTIDADE,
+        entidadeId: antes.id,
+        dados: { antes, depois },
+      },
+      tx,
+    );
+  }
 }
 
-/**
- * Molho inteiro: não pode estar emprestado. Se uma chave dele está fora,
- * emprestada avulsa, o molho sai sem ela.
- */
-async function exigirMolhoLivre(
+async function travarMolhoAtivo(
   tx: Prisma.TransactionClient,
   id: number,
 ): Promise<void> {
@@ -143,20 +167,10 @@ async function exigirMolhoLivre(
   const molho = await tx.molho.findUnique({ where: { id } });
   if (!molho) throw new NotFoundException('Molho não encontrado');
   if (!molho.ativo) throw new ConflictException('O molho está excluído');
-
-  const aberto = await tx.emprestimoChave.findFirst({
-    where: { devolvidoEm: null, molhoId: id },
-    include: { pessoa: true },
-  });
-  if (aberto) {
-    throw new ConflictException(
-      `O molho já está emprestado para ${aberto.pessoa.nome}`,
-    );
-  }
 }
 
-/** Chave avulsa: nem ela nem o molho inteiro podem estar emprestados. */
-async function exigirChaveLivre(
+/** Trava o molho da chave: empréstimos e exclusões usam a mesma trava. */
+async function travarChaveAtiva(
   tx: Prisma.TransactionClient,
   id: number,
 ): Promise<void> {
@@ -175,20 +189,24 @@ async function exigirChaveLivre(
   if (!chave.molho.ativo) {
     throw new ConflictException('O molho da chave está excluído');
   }
+}
 
-  const aberto = await tx.emprestimoChave.findFirst({
-    where: {
-      devolvidoEm: null,
-      OR: [{ chaveId: id }, { molhoId: chave.molhoId }],
-    },
-    include: DETALHES_EMPRESTIMO,
+/**
+ * Empréstimo em aberto do próprio molho ou da própria chave. Também trava a
+ * linha, para não concorrer com uma devolução registrada ao mesmo tempo.
+ */
+async function travarEmprestimoAberto(
+  tx: Prisma.TransactionClient,
+  { molhoId, chaveId }: Pick<EmprestarChaveDto, 'molhoId' | 'chaveId'>,
+): Promise<EmprestimoChave | null> {
+  await tx.$queryRaw`
+    SELECT id FROM emprestimos_chave
+    WHERE devolvido_em IS NULL
+      AND (molho_id = ${molhoId ?? null} OR chave_id = ${chaveId ?? null})
+    FOR UPDATE`;
+  return tx.emprestimoChave.findFirst({
+    where: { devolvidoEm: null, ...(molhoId ? { molhoId } : { chaveId }) },
   });
-  if (!aberto) return;
-  throw new ConflictException(
-    aberto.chave
-      ? `A chave já está emprestada para ${aberto.pessoa.nome}`
-      : `O molho desta chave está emprestado para ${aberto.pessoa.nome}`,
-  );
 }
 
 async function detalhar(

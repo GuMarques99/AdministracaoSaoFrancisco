@@ -117,7 +117,7 @@ Detalhamento (colunas, constraints, diagrama e cálculo dos saldos): [modelo-dad
 Decisões tomadas na modelagem (16/12/2026):
 - **Papéis:** `ADMIN` gerencia cadastros; `OPERADOR` registra o dia a dia.
 - **Dono do molho:** uma **pessoa** (cadastro de pessoas), não um usuário do sistema.
-- **Empréstimo de chaves:** de um **molho inteiro ou de uma chave avulsa**. Com uma chave avulsa fora, o molho pode sair sem ela; com o molho fora, nenhuma chave dele sai avulsa. Decidido em 17/12/2026.
+- **Empréstimo de chaves:** de um **molho inteiro ou de uma chave avulsa**. Os dois são independentes: com o molho emprestado a A, uma chave isolada pode ir para B, e ambos ficam em aberto. Se o molho ou a chave passa **por inteiro** de A para B, o empréstimo de A é encerrado. Decidido em 17/12/2026 (substitui a regra da issue #6, que recusava a chave avulsa com o molho fora).
 - **Cadastro de molhos e chaves:** só `ADMIN`. `OPERADOR` consulta, empresta e registra devoluções. Decidido em 17/12/2026.
 - **Patrimônio com quantidade:** ex.: *Cadeira plástica* com 50 unidades, das quais se emprestam 10. Itens únicos têm quantidade 1.
 - **Cadastro do patrimônio:** só `ADMIN`, como nos molhos; mais por facilidade de uso do que por segurança. `OPERADOR` consulta, empresta e registra devoluções. Decidido em 17/12/2026.

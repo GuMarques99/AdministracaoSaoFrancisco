@@ -40,17 +40,6 @@ export function filtroEmprestimo(
   }
 }
 
-export function exigirPrazoFuturo(devolucaoPrevista: Date, agora: Date): void {
-  if (devolucaoPrevista <= agora) {
-    throw new ErroValidacao([
-      {
-        campo: 'devolucaoPrevista',
-        problemas: ['devolucaoPrevista deve ser uma data futura'],
-      },
-    ]);
-  }
-}
-
 /**
  * Datas de um empréstimo que pode ser registrado com atraso: o início não é
  * futuro e o prazo vem depois dele. O prazo pode já ter vencido.

@@ -27,6 +27,7 @@ describe('Chaves (e2e)', () => {
   let operador: { id: number; chave: string };
   let dono: number;
   let visitante: number;
+  let terceiro: number;
   let sequencia = 0;
 
   beforeAll(async () => {
@@ -42,6 +43,7 @@ describe('Chaves (e2e)', () => {
     operador = await criarUsuario('OPERADOR', TEL_OPERADOR);
     dono = await criarPessoa('Dona');
     visitante = await criarPessoa('Visitante');
+    terceiro = await criarPessoa('Terceiro');
   });
 
   afterAll(async () => {
@@ -102,12 +104,19 @@ describe('Chaves (e2e)', () => {
     return { id, nome, porta: chaves[0], armario: chaves[1] };
   }
 
-  const emprestar = (alvo: { molhoId?: number; chaveId?: number }) =>
+  const emprestar = (
+    alvo: { molhoId?: number; chaveId?: number; emprestadoEm?: string },
+    pessoaId = visitante,
+  ) =>
     chamar('post', '/emprestimos-chave').send({
       ...alvo,
-      pessoaId: visitante,
+      pessoaId,
       devolucaoPrevista: EM_UMA_HORA(),
     });
+
+  const verEmprestimo = async (id: number) =>
+    (await chamar('get', `/emprestimos-chave/${id}`).expect(200))
+      .body as EmprestimoChaveDto;
 
   const devolver = (id: number) =>
     chamar('post', `/emprestimos-chave/${id}/devolucao`);
@@ -158,9 +167,7 @@ describe('Chaves (e2e)', () => {
       emprestimo: { id: emprestimo.id },
     });
 
-    // Nada do molho pode sair, nem ele ser excluído, enquanto está fora.
-    await emprestar({ molhoId: molho.id }).expect(409);
-    await emprestar({ chaveId: molho.porta }).expect(409);
+    // Não pode ser excluído enquanto está fora.
     await chamar('delete', `/molhos/${molho.id}`, admin).expect(409);
 
     const devolucao = await devolver(emprestimo.id).expect(200);
@@ -190,16 +197,14 @@ describe('Chaves (e2e)', () => {
       chave: { id: molho.porta, identificacao: 'Porta' },
     });
 
-    await emprestar({ chaveId: molho.porta }).expect(409);
     await chamar('delete', `/chaves/${molho.porta}`, admin).expect(409);
     await chamar('delete', `/molhos/${molho.id}`, admin).expect(409);
 
     const armario = await emprestar({ chaveId: molho.armario }).expect(201);
     await devolver((armario.body as EmprestimoChaveDto).id).expect(200);
 
-    // O molho sai sem a Porta; o Armário foi junto e não sai mais avulso.
+    // O molho sai sem a Porta, que continua com quem a pegou.
     await emprestar({ molhoId: molho.id }).expect(201);
-    await emprestar({ chaveId: molho.armario }).expect(409);
     expect(await verMolho(molho.id)).toMatchObject({
       emprestimo: { pessoa: { id: visitante } },
       chaves: [
@@ -209,12 +214,115 @@ describe('Chaves (e2e)', () => {
     });
   });
 
-  it('pedidos simultâneos do mesmo molho: só um passa', async () => {
+  it('molho com A, que empresta uma chave isolada a B: os dois em aberto', async () => {
+    const molho = await criarMolho();
+    const comA = (await emprestar({ molhoId: molho.id }).expect(201))
+      .body as EmprestimoChaveDto;
+    const comB = (
+      await emprestar({ chaveId: molho.porta }, terceiro).expect(201)
+    ).body as EmprestimoChaveDto;
+
+    expect(await verMolho(molho.id)).toMatchObject({
+      comQuem: { id: visitante },
+      emprestimo: { id: comA.id, pessoa: { id: visitante } },
+      chaves: [
+        { identificacao: 'Armário', emprestimo: null },
+        {
+          identificacao: 'Porta',
+          emprestimo: { id: comB.id, pessoa: { id: terceiro } },
+        },
+      ],
+    });
+
+    // Cada devolução encerra só o seu empréstimo.
+    await devolver(comA.id).expect(200);
+    expect((await verEmprestimo(comB.id)).devolvidoEm).toBeNull();
+    await devolver(comB.id).expect(200);
+  });
+
+  it.each(['molho', 'chave'] as const)(
+    'repasse do mesmo item (%s): encerra o primeiro e abre o segundo',
+    async (tipo) => {
+      const molho = await criarMolho();
+      const alvo =
+        tipo === 'molho' ? { molhoId: molho.id } : { chaveId: molho.porta };
+      const primeiro = (await emprestar(alvo).expect(201))
+        .body as EmprestimoChaveDto;
+      const segundo = (await emprestar(alvo, terceiro).expect(201))
+        .body as EmprestimoChaveDto;
+
+      expect(segundo.devolvidoEm).toBeNull();
+      expect(await verEmprestimo(primeiro.id)).toMatchObject({
+        pessoa: { id: visitante },
+        devolvidoEm: segundo.emprestadoEm,
+        devolucaoRegistradaPor: { id: operador.id },
+      });
+      await devolver(primeiro.id).expect(409);
+    },
+  );
+
+  it('repasse do molho não mexe na chave que está com outra pessoa', async () => {
+    const molho = await criarMolho();
+    const porta = (await emprestar({ chaveId: molho.porta }).expect(201))
+      .body as EmprestimoChaveDto;
+    await emprestar({ molhoId: molho.id }).expect(201);
+    await emprestar({ molhoId: molho.id }, terceiro).expect(201);
+
+    expect((await verMolho(molho.id)).comQuem?.id).toBe(terceiro);
+    expect((await verEmprestimo(porta.id)).devolvidoEm).toBeNull();
+  });
+
+  it('registro atrasado de um empréstimo anterior ao atual: nasce encerrado', async () => {
+    const molho = await criarMolho();
+    const atual = (await emprestar({ molhoId: molho.id }).expect(201))
+      .body as EmprestimoChaveDto;
+    const emprestadoEm = new Date(Date.now() - 86_400_000).toISOString();
+    const antigo = await emprestar(
+      { molhoId: molho.id, emprestadoEm },
+      terceiro,
+    ).expect(201);
+
+    expect(antigo.body).toMatchObject({
+      emprestadoEm,
+      devolvidoEm: atual.emprestadoEm,
+    });
+    expect((await verMolho(molho.id)).emprestimo?.id).toBe(atual.id);
+  });
+
+  it('repasses simultâneos: todos registrados, só um em aberto', async () => {
     const { id: molhoId } = await criarMolho();
     const respostas = await Promise.all(
-      [1, 2, 3].map(() => emprestar({ molhoId })),
+      [1, 2, 3, 4].map(() => emprestar({ molhoId })),
     );
-    expect(respostas.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+    expect(respostas.map((r) => r.status)).toEqual([201, 201, 201, 201]);
+
+    const emAberto = await prisma.emprestimoChave.count({
+      where: { molhoId, devolvidoEm: null },
+    });
+    expect(emAberto).toBe(1);
+  });
+
+  it('devolver e repassar ao mesmo tempo: a devolução não é sobrescrita', async () => {
+    for (let i = 0; i < 5; i++) {
+      const { id: molhoId } = await criarMolho();
+      const { id } = (await emprestar({ molhoId }).expect(201))
+        .body as EmprestimoChaveDto;
+      const [devolucao, repasse] = await Promise.all([
+        devolver(id),
+        emprestar({ molhoId }, terceiro),
+      ]);
+      expect(repasse.status).toBe(201);
+      // 409: o repasse chegou antes e já tinha encerrado o primeiro.
+      expect([200, 409]).toContain(devolucao.status);
+      const encerramentos = await prisma.auditoria.count({
+        where: {
+          entidade: 'emprestimos_chave',
+          entidadeId: String(id),
+          acao: 'ATUALIZAR',
+        },
+      });
+      expect(encerramentos).toBe(1);
+    }
   });
 
   it('emprestar e excluir ao mesmo tempo: só um passa', async () => {
@@ -235,16 +343,18 @@ describe('Chaves (e2e)', () => {
     const molho = await criarMolho();
     const aberto = await emprestar({ chaveId: molho.porta }).expect(201);
     const { id: idAberto } = aberto.body as EmprestimoChaveDto;
-    // A API não aceita prazo no passado: o atrasado é criado direto no banco.
-    const { id: idAtrasado } = await prisma.emprestimoChave.create({
-      data: {
+    // Registrado com atraso: saiu há duas horas e o prazo venceu há uma.
+    const emprestadoEm = new Date(Date.now() - 7_200_000).toISOString();
+    const res = await chamar('post', '/emprestimos-chave')
+      .send({
         chaveId: molho.armario,
         pessoaId: visitante,
-        registradoPorId: operador.id,
-        emprestadoEm: new Date(Date.now() - 7_200_000),
-        devolucaoPrevista: new Date(Date.now() - 3_600_000),
-      },
-    });
+        emprestadoEm,
+        devolucaoPrevista: new Date(Date.now() - 3_600_000).toISOString(),
+      })
+      .expect(201);
+    expect(res.body).toMatchObject({ emprestadoEm, atrasado: true });
+    const { id: idAtrasado } = res.body as EmprestimoChaveDto;
     const ids = async (situacao?: string) => {
       const res = await chamar('get', '/emprestimos-chave')
         .query({ molhoId: molho.id, pessoaId: visitante, situacao })
@@ -286,6 +396,8 @@ describe('Chaves (e2e)', () => {
       { ...valido, pessoaId: 99_999_999_999 },
       { ...valido, devolucaoPrevista: '2099-12-20' },
       { ...valido, devolucaoPrevista: '2020-12-20T18:00:00-03:00' },
+      { ...valido, emprestadoEm: null },
+      { ...valido, emprestadoEm: EM_UMA_HORA() },
     ];
     for (const corpo of invalidos) {
       const res = await chamar('post', '/emprestimos-chave')
