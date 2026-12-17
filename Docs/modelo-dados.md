@@ -176,7 +176,7 @@ erDiagram
 - **`chaves_api`**: as credenciais da API REST, uma ou mais por usuário. Guarda só o `hash` (SHA-256) e um `prefixo` para identificar a chave. Uma chave com `revogada_em` preenchido deixa de funcionar. Criada na migration `chaves_api` (issue #4).
 
 ### Pessoas
-- **`pessoas`**: quem pega emprestado ou é dono de um molho. Não usa o sistema. Dados mínimos: nome e telefone.
+- **`pessoas`**: quem pega emprestado ou é dono de um molho. Não usa o sistema. Dados mínimos: nome e telefone. `ADMIN` e `OPERADOR` podem cadastrar. Não pode ser excluída (`ativo = false`) enquanto tiver empréstimo em aberto ou for dona de um molho ativo. O telefone não é único: pessoas da mesma família podem compartilhar o número.
 
 ### Unidades
 - **`unidades`**: unidades canônicas. A `grandeza` permite converter automaticamente dentro do mesmo tipo pelo `fator_padrao` (`500 g` → `0,5 kg`; `1 dz` → `12 un`). Embalagens (`pacote`, `caixa`...) não têm fator fixo: o tamanho depende do item.
