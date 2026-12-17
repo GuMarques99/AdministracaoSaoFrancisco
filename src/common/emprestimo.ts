@@ -50,3 +50,26 @@ export function exigirPrazoFuturo(devolucaoPrevista: Date, agora: Date): void {
     ]);
   }
 }
+
+/**
+ * Datas de um empréstimo que pode ser registrado com atraso: o início não é
+ * futuro e o prazo vem depois dele. O prazo pode já ter vencido.
+ */
+export function exigirDatasValidas(
+  emprestadoEm: Date,
+  devolucaoPrevista: Date,
+  agora: Date,
+): void {
+  const erro = (campo: string, problema: string) =>
+    new ErroValidacao([{ campo, problemas: [problema] }]);
+
+  if (emprestadoEm > agora) {
+    throw erro('emprestadoEm', 'emprestadoEm não pode ser uma data futura');
+  }
+  if (devolucaoPrevista <= emprestadoEm) {
+    throw erro(
+      'devolucaoPrevista',
+      'devolucaoPrevista deve ser depois da data do empréstimo (emprestadoEm ou, se omitida, agora)',
+    );
+  }
+}

@@ -110,7 +110,7 @@ O prompt gerado na conversa ".NET vs Node" serviu apenas de contexto. Ele contra
 | Unidades | `unidades`, `unidade_apelidos` |
 | Chaves | `molhos`, `chaves`, `emprestimos_chave` |
 | Dispensa | `itens_catalogo` (unidade base), `item_apelidos`, `item_conversoes`, `movimentacoes_estoque`, `listas`, `itens_lista`, `reservas` |
-| Inventário | `itens_patrimonio`, `emprestimos_item` |
+| Inventário | `itens_patrimonio`, `movimentacoes_patrimonio`, `motivos_patrimonio`, `emprestimos_item` |
 
 Detalhamento (colunas, constraints, diagrama e cálculo dos saldos): [modelo-dados.md](modelo-dados.md).
 
@@ -120,6 +120,10 @@ Decisões tomadas na modelagem (16/12/2026):
 - **Empréstimo de chaves:** de um **molho inteiro ou de uma chave avulsa**. Com uma chave avulsa fora, o molho pode sair sem ela; com o molho fora, nenhuma chave dele sai avulsa. Decidido em 17/12/2026.
 - **Cadastro de molhos e chaves:** só `ADMIN`. `OPERADOR` consulta, empresta e registra devoluções. Decidido em 17/12/2026.
 - **Patrimônio com quantidade:** ex.: *Cadeira plástica* com 50 unidades, das quais se emprestam 10. Itens únicos têm quantidade 1.
+- **Cadastro do patrimônio:** só `ADMIN`, como nos molhos; mais por facilidade de uso do que por segurança. `OPERADOR` consulta, empresta e registra devoluções. Decidido em 17/12/2026.
+- **O sistema não barra o registro dos operadores:** se algo está sendo registrado, é porque já aconteceu. No patrimônio, um empréstimo acima do saldo é aceito e o disponível fica negativo; o registro atrasado informa a data em que o item saiu. Decidido em 17/12/2026.
+- **Histórico das quantidades do patrimônio:** parte de um inventário inicial, e toda mudança depois dele é uma movimentação com motivo, registrada por `ADMIN` ou `OPERADOR`. O total é a soma das movimentações e nunca é editado direto. O inventário será repetido periodicamente: informa-se o que foi contado, e o sistema lança a diferença. Decidido em 17/12/2026. A lista de motivos ainda será validada.
+- **Item de patrimônio sem unidades:** continua no cadastro com quantidade zero; não precisa ser excluído. Decidido em 17/12/2026.
 - **Unidades com grandeza:** além das conversões por item (4.1), unidades da mesma grandeza convertem entre si por um fator fixo (`500 g` → `0,5 kg`; `1 dúzia` → `12 un`). Embalagens (pacote, caixa) continuam dependendo do item.
 - **Saldos calculados**, não gravados: estoque físico = entradas − baixas; disponível = físico − reservas ativas.
 - **Toda exclusão é lógica** (`ativo = false` nos cadastros), para preservar o histórico. Reforçado em 17/12/2026.

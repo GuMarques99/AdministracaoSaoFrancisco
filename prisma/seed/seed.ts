@@ -1,4 +1,4 @@
-// Carga inicial: unidades canônicas, apelidos e usuários.
+// Carga inicial: unidades canônicas, apelidos, motivos do patrimônio e usuários.
 // Idempotente: pode rodar várias vezes (usa upsert).
 //   npm run db:seed
 import 'dotenv/config';
@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../src/generated/prisma/client.js';
 import { normalizarTermo } from '../../src/common/texto.js';
+import { MOTIVOS_PATRIMONIO } from './motivos-patrimonio.js';
 import { UNIDADES } from './unidades.js';
 import { lerUsuarios } from './usuarios.js';
 
@@ -44,6 +45,23 @@ async function seedUnidades(): Promise<void> {
   console.log(`✔ ${UNIDADES.length} unidades e seus apelidos`);
 }
 
+async function seedMotivos(): Promise<void> {
+  for (const { codigo, nome, tipo } of MOTIVOS_PATRIMONIO) {
+    await prisma.motivoPatrimonio.upsert({
+      where: { codigo },
+      create: { codigo, nome, tipo },
+      update: { nome, ativo: true },
+    });
+  }
+  // Os que saíram da lista continuam no histórico, mas não são mais usados.
+  const codigos = MOTIVOS_PATRIMONIO.map((m) => m.codigo);
+  await prisma.motivoPatrimonio.updateMany({
+    where: { codigo: { notIn: codigos } },
+    data: { ativo: false },
+  });
+  console.log(`✔ ${MOTIVOS_PATRIMONIO.length} motivos do patrimônio`);
+}
+
 async function seedUsuarios(): Promise<void> {
   const caminho = fileURLToPath(new URL('./usuarios.json', import.meta.url));
   const usuarios = lerUsuarios(caminho);
@@ -67,6 +85,7 @@ async function seedUsuarios(): Promise<void> {
 
 async function main(): Promise<void> {
   await seedUnidades();
+  await seedMotivos();
   await seedUsuarios();
 }
 

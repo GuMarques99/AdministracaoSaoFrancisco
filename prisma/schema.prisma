@@ -86,6 +86,14 @@ enum CategoriaPatrimonio {
   @@map("categoria_patrimonio")
 }
 
+enum TipoMovimentacaoPatrimonio {
+  INVENTARIO // contagem: a primeira é o inventário inicial
+  ENTRADA
+  SAIDA
+
+  @@map("tipo_movimentacao_patrimonio")
+}
+
 // =====================================================================
 // Acesso
 // =====================================================================
@@ -103,13 +111,14 @@ model Usuario {
   atualizadoEm DateTime     @updatedAt @map("atualizado_em") @db.Timestamptz(3)
 
   auditorias                  Auditoria[]
-  emprestimosChaveRegistrados EmprestimoChave[]     @relation("EmprestimoChaveRegistradoPor")
-  emprestimosChaveDevolvidos  EmprestimoChave[]     @relation("EmprestimoChaveDevolucaoRegistradaPor")
-  emprestimosItemRegistrados  EmprestimoItem[]      @relation("EmprestimoItemRegistradoPor")
-  emprestimosItemDevolvidos   EmprestimoItem[]      @relation("EmprestimoItemDevolucaoRegistradaPor")
+  emprestimosChaveRegistrados EmprestimoChave[]        @relation("EmprestimoChaveRegistradoPor")
+  emprestimosChaveDevolvidos  EmprestimoChave[]        @relation("EmprestimoChaveDevolucaoRegistradaPor")
+  emprestimosItemRegistrados  EmprestimoItem[]         @relation("EmprestimoItemRegistradoPor")
+  emprestimosItemDevolvidos   EmprestimoItem[]         @relation("EmprestimoItemDevolucaoRegistradaPor")
   movimentacoes               MovimentacaoEstoque[]
-  listasCriadas               Lista[]               @relation("ListaCriadaPor")
-  listasEncerradas            Lista[]               @relation("ListaEncerradaPor")
+  movimentacoesPatrimonio     MovimentacaoPatrimonio[]
+  listasCriadas               Lista[]                  @relation("ListaCriadaPor")
+  listasEncerradas            Lista[]                  @relation("ListaEncerradaPor")
   reservas                    Reserva[]
   chavesApi                   ChaveApi[]
 
@@ -412,19 +421,54 @@ model Reserva {
 // =====================================================================
 
 model ItemPatrimonio {
-  id              Int                 @id @default(autoincrement())
-  nome            String              @unique @db.VarChar(100)
-  descricao       String?
-  categoria       CategoriaPatrimonio
-  quantidadeTotal Int                 @default(1) @map("quantidade_total")
-  localizacao     String?             @db.VarChar(150)
-  ativo           Boolean             @default(true)
-  criadoEm        DateTime            @default(now()) @map("criado_em") @db.Timestamptz(3)
-  atualizadoEm    DateTime            @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+  id           Int                 @id @default(autoincrement())
+  nome         String              @unique @db.VarChar(100)
+  descricao    String?
+  categoria    CategoriaPatrimonio
+  localizacao  String?             @db.VarChar(150)
+  ativo        Boolean             @default(true)
+  criadoEm     DateTime            @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm DateTime            @updatedAt @map("atualizado_em") @db.Timestamptz(3)
 
-  emprestimos EmprestimoItem[]
+  emprestimos   EmprestimoItem[]
+  movimentacoes MovimentacaoPatrimonio[]
 
   @@map("itens_patrimonio")
+}
+
+// Por que a quantidade mudou. Ex.: Extraviado (SAIDA). Lista mantida no seed.
+model MotivoPatrimonio {
+  id     Int                        @id @default(autoincrement())
+  codigo String                     @unique @db.VarChar(50) // estável. Ex.: EXTRAVIADO
+  nome   String                     @db.VarChar(100) // texto mostrado ao usuário
+  tipo   TipoMovimentacaoPatrimonio // ENTRADA ou SAIDA
+  ativo  Boolean                    @default(true)
+
+  movimentacoes MovimentacaoPatrimonio[]
+
+  @@map("motivos_patrimonio")
+}
+
+// Histórico da quantidade de cada item: só recebe linhas novas, nunca é
+// alterado. Quantidade total do item = soma(variacao).
+model MovimentacaoPatrimonio {
+  id                BigInt                     @id @default(autoincrement())
+  itemPatrimonioId  Int                        @map("item_patrimonio_id")
+  tipo              TipoMovimentacaoPatrimonio
+  motivoId          Int?                       @map("motivo_id") // null = INVENTARIO
+  variacao          Int // ENTRADA > 0, SAIDA < 0, INVENTARIO = diferença encontrada
+  quantidadeContada Int?                       @map("quantidade_contada") // só INVENTARIO
+  observacao        String?
+  usuarioId         Int                        @map("usuario_id")
+  criadoEm          DateTime                   @default(now()) @map("criado_em") @db.Timestamptz(3)
+
+  itemPatrimonio ItemPatrimonio    @relation(fields: [itemPatrimonioId], references: [id], onDelete: Restrict)
+  motivo         MotivoPatrimonio? @relation(fields: [motivoId], references: [id], onDelete: Restrict)
+  usuario        Usuario           @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([itemPatrimonioId])
+  @@index([motivoId])
+  @@map("movimentacoes_patrimonio")
 }
 
 model EmprestimoItem {
