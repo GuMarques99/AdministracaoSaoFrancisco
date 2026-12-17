@@ -8,6 +8,7 @@ const DESCRICOES = {
   403: 'Papel sem permissão para esta rota',
   404: 'Registro não encontrado',
   409: 'Conflito com outros registros',
+  422: 'Regra de negócio violada',
 } as const;
 
 /** Documenta no Swagger os erros que a rota (ou o controller) pode devolver. */

@@ -80,6 +80,8 @@ O prompt gerado na conversa ".NET vs Node" serviu apenas de contexto. Ele contra
 ### 4.2 Catálogo de itens fechado, com sinônimos ✅ DECIDIDO
 - Os itens são **cadastrados previamente** no banco. A carga inicial será montada no momento oportuno.
 - Cada item tem **apelidos/sinônimos** que levam ao item canônico: "tomate longa-vida", "tomate italiano" e "tomate" → **Tomate**.
+- **Edição do catálogo:** só `ADMIN`; `OPERADOR` consulta. Decidido em 17/12/2026.
+- **Carga inicial:** não será manual. Entra pelo seed ou por SQL, com a lista definida em conjunto na issue #30. Decidido em 17/12/2026.
 - A busca aproximada (`pg_trgm`) fica como **fallback opcional**. A resolução principal é pela tabela de sinônimos.
 
 ### 4.3 Estoque como histórico de movimentações ✅ DECIDIDO
