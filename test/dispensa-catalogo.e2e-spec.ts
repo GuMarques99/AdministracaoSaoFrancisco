@@ -254,8 +254,16 @@ describe('Dispensa: catálogo (e2e)', () => {
       conversoes: [{ unidadeId: unidades.pct, fator: 5000 }],
     }).expect(200);
 
+    // Contagem zerada: o item fica sem saldo e não entra no inventário completo
+    // do teste do estoque, que roda em paralelo no mesmo banco.
     await prisma.movimentacaoEstoque.create({
-      data: { itemId: id, tipo: 'ENTRADA', quantidade: 1, usuarioId: admin.id },
+      data: {
+        itemId: id,
+        tipo: 'INVENTARIO',
+        quantidade: 0,
+        quantidadeContada: 0,
+        usuarioId: admin.id,
+      },
     });
     await alterar(id, {
       unidadeBaseId: unidades.kg,

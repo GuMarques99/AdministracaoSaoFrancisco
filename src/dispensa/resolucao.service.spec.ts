@@ -133,6 +133,15 @@ describe('ResolucaoService', () => {
     );
   });
 
+  it('zero (contagem): vale sem unidade, na unidade base', async () => {
+    const zerado = { quantidade: 0, unidadeInformada: { sigla: 'kg' } };
+    await expect(resolver('arroz', 0)).resolves.toMatchObject(zerado);
+    await expect(resolver('arroz', 0, 'pacotes')).resolves.toMatchObject({
+      quantidade: 0,
+      unidadeInformada: { sigla: 'pct' },
+    });
+  });
+
   it.each([
     ['pequena', 'arroz', 0.4, 'g'],
     ['grande', 'carga', 1_000_000, 'pacotes'],
