@@ -2,7 +2,6 @@ import { ErroValidacao } from './erros/erro-validacao.js';
 import {
   estaAtrasado,
   exigirDatasValidas,
-  exigirPrazoFuturo,
   filtroEmprestimo,
 } from './emprestimo.js';
 
@@ -34,14 +33,6 @@ describe('filtroEmprestimo', () => {
     ['TODOS' as const, {}],
   ])('situação %s', (situacao, filtro) => {
     expect(filtroEmprestimo(situacao, AGORA)).toEqual(filtro);
-  });
-});
-
-describe('exigirPrazoFuturo', () => {
-  it('aceita só datas depois de agora', () => {
-    expect(() => exigirPrazoFuturo(DEPOIS, AGORA)).not.toThrow();
-    expect(() => exigirPrazoFuturo(AGORA, AGORA)).toThrow(ErroValidacao);
-    expect(() => exigirPrazoFuturo(ANTES, AGORA)).toThrow(ErroValidacao);
   });
 });
 

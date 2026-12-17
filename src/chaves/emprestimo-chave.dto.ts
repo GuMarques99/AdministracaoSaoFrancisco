@@ -1,5 +1,11 @@
 import { Type } from 'class-transformer';
-import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateIf,
+} from 'class-validator';
 import { Aparar } from '../common/aparar.decorator.js';
 import { DataHora } from '../common/data-hora.decorator.js';
 import {
@@ -34,7 +40,18 @@ export class EmprestarChaveDto {
   @IdValido()
   pessoaId: number;
 
-  /** Data futura, com hora e fuso. @example '2030-12-20T18:00:00-03:00' */
+  /**
+   * Quando a chave ou o molho saiu, para registrar com atraso. Não pode ser
+   * futura. Padrão: agora. @example '2026-12-16T09:00:00-03:00'
+   */
+  @ValidateIf((_objeto, valor) => valor !== undefined)
+  @DataHora()
+  emprestadoEm?: Date;
+
+  /**
+   * Com hora e fuso, depois de emprestadoEm. Num registro atrasado, o prazo
+   * pode já ter vencido. @example '2030-12-20T18:00:00-03:00'
+   */
   @DataHora()
   devolucaoPrevista: Date;
 

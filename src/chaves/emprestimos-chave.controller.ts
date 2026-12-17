@@ -50,9 +50,10 @@ export class EmprestimosChaveController {
   @ApiOperation({
     summary: 'Empresta um molho inteiro ou uma chave avulsa',
     description:
-      'Responde 409 se o molho ou a chave já estiver emprestado, ou se algum cadastro estiver excluído. ' +
-      'Se uma chave do molho estiver emprestada avulsa, o molho sai sem ela. ' +
-      'Com o molho emprestado, nenhuma chave dele sai avulsa.',
+      'Registra o que já aconteceu. Se o mesmo molho ou a mesma chave já estava com alguém, o empréstimo anterior é encerrado. ' +
+      'Uma chave avulsa pode sair com o molho emprestado, e vice-versa: os dois ficam em aberto. ' +
+      'Para registrar com atraso, informe emprestadoEm. Se ela for anterior ao empréstimo em aberto, o novo já nasce encerrado. ' +
+      'Responde 409 se algum cadastro estiver excluído.',
   })
   @ApiErros(404, 409)
   emprestar(
