@@ -261,6 +261,17 @@ describe('Chaves (e2e)', () => {
     expect(await ids('TODOS')).toEqual([idAberto, idAtrasado]);
   });
 
+  it('mostra um empréstimo pelo id; inexistente: 404', async () => {
+    const molho = await criarMolho();
+    const criado = await emprestar({ chaveId: molho.porta }).expect(201);
+    const { id } = criado.body as EmprestimoChaveDto;
+
+    const res = await chamar('get', `/emprestimos-chave/${id}`).expect(200);
+    expect(res.body).toEqual(criado.body);
+
+    await chamar('get', '/emprestimos-chave/2147483647').expect(404);
+  });
+
   it('empréstimo inválido: 400', async () => {
     const molho = await criarMolho();
     const valido = {
@@ -294,6 +305,27 @@ describe('Chaves (e2e)', () => {
     await chamar('post', `/molhos/${molho.id}/chaves`, admin)
       .send({ identificacao: 'Porta' })
       .expect(409);
+  });
+
+  it('altera uma chave; identificação repetida no molho: 409', async () => {
+    const molho = await criarMolho();
+    const rota = `/chaves/${molho.porta}`;
+
+    const res = await chamar('patch', rota, admin)
+      .send({ identificacao: 'Portão', descricao: 'Fita azul' })
+      .expect(200);
+    expect(res.body).toMatchObject({
+      id: molho.porta,
+      molhoId: molho.id,
+      identificacao: 'Portão',
+      descricao: 'Fita azul',
+    });
+
+    await chamar('patch', rota, admin)
+      .send({ identificacao: 'Armário' })
+      .expect(409);
+    const { chaves } = await verMolho(molho.id);
+    expect(chaves.map((c) => c.identificacao)).toEqual(['Armário', 'Portão']);
   });
 
   it('ciclo do cadastro: altera, exclui e reativa', async () => {
