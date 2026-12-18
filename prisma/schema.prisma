@@ -355,7 +355,8 @@ model MovimentacaoEstoque {
   quantidadeContada   Decimal?         @map("quantidade_contada") @db.Decimal(12, 3) // só INVENTARIO
   motivoId            Int?             @map("motivo_id") // null = não informado
   // Como o usuário informou (ex.: 2 pacotes), para auditoria. Nulo no item
-  // zerado por não aparecer num inventário completo.
+  // zerado por não aparecer num inventário completo e nas linhas geradas pelas
+  // listas (liberações e baixas do encerramento).
   quantidadeInformada Decimal?         @map("quantidade_informada") @db.Decimal(12, 3)
   unidadeInformadaId  Int?             @map("unidade_informada_id")
   reservaId           Int?             @map("reserva_id")

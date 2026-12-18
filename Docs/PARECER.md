@@ -97,6 +97,9 @@ O prompt gerado na conversa ".NET vs Node" serviu apenas de contexto. Ele contra
 ### 4.4 Reserva Dispensa x Lista ✅ DECIDIDO
 - Separar **quantidade disponível** de **quantidade reservada**.
 - Ao **encerrar** uma lista, a reserva vira **baixa** ou é **liberada**.
+- **Reserva acima do disponível:** é recusada e informa o disponível. Com `forcar`, é aceita e o disponível fica negativo. Decidido em 17/12/2026.
+- **Encerramento:** por padrão consome tudo o que está reservado. Também dá para informar o consumo de cada item: o que sobrou da reserva é liberado. Decidido em 17/12/2026.
+- **Cancelamento** libera as reservas. **Quantidade necessária menor que o reservado** libera o excedente, pela mesma regra do consumo parcial. Decidido em 17/12/2026.
 
 ### 4.5 Pessoas externas ✅ DECIDIDO
 - Quem recebe empréstimos (chaves ou itens) não é usuário do sistema.

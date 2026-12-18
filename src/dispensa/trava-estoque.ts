@@ -21,6 +21,16 @@ export async function travarItens(
     ORDER BY id FOR UPDATE`;
 }
 
+/** Como travarItens, para quem já sabe os ids (ex.: os itens de uma lista). */
+export async function travarItensPorId(
+  tx: Cliente,
+  ids: number[],
+): Promise<void> {
+  if (ids.length === 0) return;
+  await tx.$queryRaw`
+    SELECT id FROM itens_catalogo WHERE id = ANY(${ids}) ORDER BY id FOR UPDATE`;
+}
+
 /** Trava o catálogo inteiro, para um inventário completo. */
 export async function travarTodosOsItens(tx: Cliente): Promise<void> {
   await tx.$queryRaw`SELECT id FROM itens_catalogo ORDER BY id FOR UPDATE`;
