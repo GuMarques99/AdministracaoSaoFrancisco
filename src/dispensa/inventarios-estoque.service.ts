@@ -19,7 +19,7 @@ import { travarItens, travarTodosOsItens } from './trava-estoque.js';
 import type { Validade, ValidadeInformada } from './validades.js';
 
 /** Um inventário grande faz centenas de gravações (o padrão são 5 s). */
-const TEMPO_MAXIMO_MS = 30_000;
+export const TEMPO_MAXIMO_MS = 30_000;
 
 /** As linhas de um item, somadas: uma por validade. */
 interface Contagem {
@@ -50,75 +50,84 @@ export class InventariosEstoqueService {
   /** Tudo ou nada: se um item não for reconhecido, nenhum é gravado. */
   registrar(
     ator: Ator,
+    dados: InventariarEstoqueDto,
+  ): Promise<InventarioRegistradoDto> {
+    return this.prisma.$transaction((tx) => this.registrarEm(tx, ator, dados), {
+      timeout: TEMPO_MAXIMO_MS,
+    });
+  }
+
+  /**
+   * Como registrar, dentro de uma transação aberta (ex.: importação). Quem
+   * abre a transação define o tempo máximo (TEMPO_MAXIMO_MS).
+   */
+  async registrarEm(
+    tx: Prisma.TransactionClient,
+    ator: Ator,
     { itens, zerarNaoInformados, observacao }: InventariarEstoqueDto,
   ): Promise<InventarioRegistradoDto> {
-    return this.prisma.$transaction(
-      async (tx) => {
-        const textos = itens.map((i) => i.item);
-        await (zerarNaoInformados
-          ? travarTodosOsItens(tx)
-          : travarItens(tx, textos));
+    const textos = itens.map((i) => i.item);
+    await (zerarNaoInformados
+      ? travarTodosOsItens(tx)
+      : travarItens(tx, textos));
 
-        const contados = await this.resolverTodos(tx, itens);
-        const antes = await consultarSaldos(tx, { ativo: true });
-        const naoInformados = antes.filter(
-          ({ fisico, item }) => fisico !== 0 && !contados.has(item.id),
-        );
-
-        const gravadas: MovimentacaoEstoqueDto[] = [];
-        const contar = async (
-          itemId: number,
-          contada: Prisma.Decimal,
-          contagem?: Contagem,
-        ) => {
-          const fisico = antes.find((s) => s.item.id === itemId)?.fisico ?? 0;
-          const validades = contagem?.validades ?? [];
-          const movimentacao = await this.movimentacoes.lancar(tx, ator, {
-            itemId,
-            tipo: 'INVENTARIO',
-            quantidade: contada.minus(fisico),
-            quantidadeContada: contada,
-            quantidadeInformada: contagem?.quantidadeInformada,
-            unidadeInformadaId: contagem?.unidadeInformadaId,
-            validades:
-              validades.length > 0
-                ? {
-                    create: validades.map((v) => ({
-                      validade: paraData(v.validade),
-                      quantidade: v.quantidade,
-                    })),
-                  }
-                : undefined,
-            observacao,
-          });
-          gravadas.push(movimentacao);
-        };
-        for (const contagem of contados.values()) {
-          await contar(contagem.itemId, contagem.quantidade, contagem);
-        }
-        if (zerarNaoInformados) {
-          for (const { item } of naoInformados) {
-            await contar(item.id, new Prisma.Decimal(0));
-          }
-        }
-
-        const ids = gravadas.map((m) => m.item.id);
-        const depois = new Map(
-          (await consultarSaldos(tx, { id: { in: ids } })).map((s) => [
-            s.item.id,
-            s,
-          ]),
-        );
-        return {
-          movimentacoes: gravadas.map((m) => ({
-            ...m,
-            saldo: depois.get(m.item.id)!,
-          })),
-          naoInformados: zerarNaoInformados ? [] : naoInformados,
-        };
-      },
-      { timeout: TEMPO_MAXIMO_MS },
+    const contados = await this.resolverTodos(tx, itens);
+    const antes = await consultarSaldos(tx, { ativo: true });
+    const naoInformados = antes.filter(
+      ({ fisico, item }) => fisico !== 0 && !contados.has(item.id),
     );
+
+    const gravadas: MovimentacaoEstoqueDto[] = [];
+    const contar = async (
+      itemId: number,
+      contada: Prisma.Decimal,
+      contagem?: Contagem,
+    ) => {
+      const fisico = antes.find((s) => s.item.id === itemId)?.fisico ?? 0;
+      const validades = contagem?.validades ?? [];
+      const movimentacao = await this.movimentacoes.lancar(tx, ator, {
+        itemId,
+        tipo: 'INVENTARIO',
+        quantidade: contada.minus(fisico),
+        quantidadeContada: contada,
+        quantidadeInformada: contagem?.quantidadeInformada,
+        unidadeInformadaId: contagem?.unidadeInformadaId,
+        validades:
+          validades.length > 0
+            ? {
+                create: validades.map((v) => ({
+                  validade: paraData(v.validade),
+                  quantidade: v.quantidade,
+                })),
+              }
+            : undefined,
+        observacao,
+      });
+      gravadas.push(movimentacao);
+    };
+    for (const contagem of contados.values()) {
+      await contar(contagem.itemId, contagem.quantidade, contagem);
+    }
+    if (zerarNaoInformados) {
+      for (const { item } of naoInformados) {
+        await contar(item.id, new Prisma.Decimal(0));
+      }
+    }
+
+    const ids = gravadas.map((m) => m.item.id);
+    const depois = new Map(
+      (await consultarSaldos(tx, { id: { in: ids } })).map((s) => [
+        s.item.id,
+        s,
+      ]),
+    );
+    return {
+      movimentacoes: gravadas.map((m) => ({
+        ...m,
+        saldo: depois.get(m.item.id)!,
+      })),
+      naoInformados: zerarNaoInformados ? [] : naoInformados,
+    };
   }
 
   /**
@@ -195,15 +204,17 @@ function somarLinha(
   }
 }
 
+/** O mesmo item duas vezes com a mesma validade (ou duas vezes sem). */
+export function mensagemItemRepetido(nome: string, validade: Validade): string {
+  const qual =
+    validade === null
+      ? 'sem validade'
+      : `com validade ${formatarData(validade)}`;
+  return `${nome} aparece mais de uma vez ${qual}: informe o total numa linha só`;
+}
+
 class ErroItemRepetido extends HttpException {
   constructor(nome: string, validade: Validade) {
-    const qual =
-      validade === null
-        ? 'sem validade'
-        : `com validade ${formatarData(validade)}`;
-    super(
-      `${nome} aparece mais de uma vez ${qual}: informe o total numa linha só`,
-      400,
-    );
+    super(mensagemItemRepetido(nome, validade), 400);
   }
 }

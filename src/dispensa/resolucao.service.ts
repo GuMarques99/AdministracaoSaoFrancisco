@@ -33,16 +33,19 @@ export class ResolucaoService {
   /**
    * Passe `tx` para resolver dentro da transação que vai usar o resultado.
    * Quantidade zero só chega aqui pelas contagens ("acabou o arroz").
+   * `semUnidade` diz o que vale quando a unidade não é informada: Unidade
+   * ("10 ovos") ou a unidade base do item (coluna vazia na importação).
    */
   async resolver(
     { item: textoItem, quantidade, unidade: textoUnidade }: ResolverItemDto,
     tx: Cliente = this.prisma,
+    semUnidade: 'UNIDADE' | 'BASE' = 'UNIDADE',
   ): Promise<QuantidadeResolvidaDto> {
     const item = await buscarItem(tx, textoItem);
     const { unidadeBase, conversoes } = item;
     // Zero é zero em qualquer unidade: não exige informá-la.
     const unidade =
-      quantidade === 0 && !textoUnidade
+      !textoUnidade && (quantidade === 0 || semUnidade === 'BASE')
         ? unidadeBase
         : await buscarUnidade(tx, textoUnidade ?? UNIDADE_PADRAO);
 

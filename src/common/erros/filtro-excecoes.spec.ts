@@ -2,6 +2,7 @@ import {
   ArgumentsHost,
   ForbiddenException,
   NotFoundException,
+  PayloadTooLargeException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
@@ -51,6 +52,16 @@ describe('FiltroExcecoes', () => {
     [new ForbiddenException('x'), 403, 'ACESSO_NEGADO'],
   ])('mapeia %s para %i %s', (excecao, status, erro) => {
     expect(filtro.mapear(excecao)).toMatchObject({ statusCode: status, erro });
+  });
+
+  it('arquivo grande demais (multer): mensagem em português', () => {
+    expect(
+      filtro.mapear(new PayloadTooLargeException('File too large')),
+    ).toEqual({
+      statusCode: 413,
+      erro: 'GRANDE_DEMAIS',
+      mensagem: 'Arquivo grande demais',
+    });
   });
 
   it('erro de validação traz os detalhes por campo', () => {

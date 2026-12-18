@@ -24,6 +24,7 @@ const CODIGO_POR_STATUS: Record<number, string> = {
   403: 'ACESSO_NEGADO',
   404: 'NAO_ENCONTRADO',
   409: 'CONFLITO',
+  413: 'GRANDE_DEMAIS',
   422: 'REGRA_VIOLADA',
   503: 'INDISPONIVEL',
 };
@@ -88,6 +89,8 @@ export class FiltroExcecoes implements ExceptionFilter {
 }
 
 function mensagemDe(excecao: HttpException): string {
+  // O upload (multer) responde em inglês.
+  if (excecao.getStatus() === 413) return 'Arquivo grande demais';
   const resposta = excecao.getResponse();
   if (typeof resposta === 'string') return resposta;
   const { message } = resposta as { message?: string | string[] };

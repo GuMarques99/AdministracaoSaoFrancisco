@@ -260,7 +260,15 @@ erDiagram
   - linhas do mesmo item em unidades diferentes (`2 caixas` e `3 un`) guardam como informado o total na unidade base.
 - **Vencimentos** (`GET /vencimentos-estoque`): o que resta de cada validade de um item ativo, com os dias para vencer e a situação: `VENCIDO` (a data passou) ou `VENCENDO` (faltam o prazo ou menos; 0 = vence hoje). "Hoje" é o dia em São Paulo. Item sem validade informada não aparece.
 - **Prazo do alerta:** `itens_catalogo.alerta_vencimento_dias`, quando preenchido, vale no lugar do prazo global (`parametros`). Os dois vão de 0 a 365 dias.
-- **Acesso ao estoque:** `ADMIN` e `OPERADOR` consultam, registram entradas e baixas, fazem inventários, informam validades e consultam os vencimentos. Só `ADMIN` altera os prazos do alerta.
+- **Importação por arquivo** (`POST /importacoes-estoque`, issue #37): um `.csv` ou `.txt` de formato fixo, que não tem tabela própria. Cada linha vira uma movimentação, pelos mesmos serviços da contagem e da entrada:
+  - cabeçalho obrigatório `item;quantidade;unidade;validade`, separador `;`, decimal com vírgula (`2,5`; ponto é recusado, para `1.500` não ser ambíguo) e validade `dd/mm/aaaa`, opcional. UTF-8, com ou sem BOM; se não for UTF-8, o arquivo é lido como Windows-1252, o CSV comum do Excel;
+  - item e unidade são reconhecidos pelos apelidos; a unidade vazia vale a unidade base do item. Linha sem quantidade é ignorada;
+  - o efeito é escolhido no envio: `CONTAGEM` (como `POST /inventarios-estoque`, com `zerarNaoInformados` e o mesmo item em várias linhas, uma por validade) ou `ENTRADA` (cada linha soma ao saldo; motivo opcional, para o arquivo inteiro);
+  - tudo ou nada: com qualquer problema, nada é gravado, e a resposta aponta todos, como `linha N`. A importação não cria itens;
+  - até 500 linhas com quantidade e 1 MB;
+  - `GET /importacoes-estoque/modelo` baixa o modelo: uma linha por item ativo, em ordem alfabética, com o nome e a unidade base preenchidos. Vai com BOM, para o Excel abrir os acentos certos;
+  - o leitor ([`leitor-estoque.ts`](../src/dispensa/leitor-estoque.ts)) não usa o banco, para o bot ler arquivo ou texto colado do mesmo jeito.
+- **Acesso ao estoque:** `ADMIN` e `OPERADOR` consultam, registram entradas e baixas, fazem inventários, importam arquivos, informam validades e consultam os vencimentos. Só `ADMIN` altera os prazos do alerta.
 
 ### Parâmetros
 - **`parametros`**: ajustes que o `ADMIN` altera sem mexer no código (`PATCH /parametros`). Uma linha só (`id = 1`), criada pela migration. Por enquanto, só o prazo global do alerta de vencimento (padrão: 7 dias). Cada alteração vai para a auditoria.
