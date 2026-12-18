@@ -91,6 +91,15 @@ export class MovimentacoesEstoqueService {
    */
   registrar(
     ator: Ator,
+    dados: MovimentarEstoqueDto,
+  ): Promise<MovimentacaoRegistradaDto> {
+    return this.prisma.$transaction((tx) => this.registrarEm(tx, ator, dados));
+  }
+
+  /** Como registrar, dentro de uma transação aberta (ex.: importação). */
+  async registrarEm(
+    tx: Prisma.TransactionClient,
+    ator: Ator,
     {
       tipo,
       motivoId,
@@ -99,34 +108,32 @@ export class MovimentacoesEstoqueService {
       ...informado
     }: MovimentarEstoqueDto,
   ): Promise<MovimentacaoRegistradaDto> {
-    return this.prisma.$transaction(async (tx) => {
-      if (validade && tipo !== 'ENTRADA') {
-        throw new ErroValidacao([
-          {
-            campo: 'validade',
-            problemas: ['A validade só é informada na entrada'],
-          },
-        ]);
-      }
-      await travarItens(tx, [informado.item]);
-      const { item, quantidade, quantidadeInformada, unidadeInformada } =
-        await this.resolucao.resolver(informado, tx);
+    if (validade && tipo !== 'ENTRADA') {
+      throw new ErroValidacao([
+        {
+          campo: 'validade',
+          problemas: ['A validade só é informada na entrada'],
+        },
+      ]);
+    }
+    await travarItens(tx, [informado.item]);
+    const { item, quantidade, quantidadeInformada, unidadeInformada } =
+      await this.resolucao.resolver(informado, tx);
 
-      const movimentacao = await this.lancar(tx, ator, {
-        itemId: item.id,
-        tipo,
-        motivoId: await definirMotivo(tx, tipo, motivoId),
-        quantidade,
-        quantidadeInformada,
-        unidadeInformadaId: unidadeInformada.id,
-        validades: validade
-          ? { create: { validade: paraData(validade), quantidade } }
-          : undefined,
-        observacao,
-      });
-      const [saldo] = await consultarSaldos(tx, { id: item.id });
-      return { ...movimentacao, saldo };
+    const movimentacao = await this.lancar(tx, ator, {
+      itemId: item.id,
+      tipo,
+      motivoId: await definirMotivo(tx, tipo, motivoId),
+      quantidade,
+      quantidadeInformada,
+      unidadeInformadaId: unidadeInformada.id,
+      validades: validade
+        ? { create: { validade: paraData(validade), quantidade } }
+        : undefined,
+      observacao,
     });
+    const [saldo] = await consultarSaldos(tx, { id: item.id });
+    return { ...movimentacao, saldo };
   }
 
   /** Grava a linha e a auditoria. Quem chama já travou o item. */

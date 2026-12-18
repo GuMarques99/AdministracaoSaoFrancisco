@@ -8,6 +8,7 @@ const DESCRICOES = {
   403: 'Papel sem permissão para esta rota',
   404: 'Registro não encontrado',
   409: 'Conflito com outros registros',
+  413: 'Arquivo grande demais',
   422: 'Regra de negócio violada',
 } as const;
 
