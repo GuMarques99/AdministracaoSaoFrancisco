@@ -14,6 +14,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Aparar } from '../common/aparar.decorator.js';
+import { DataOpcional } from '../common/data.js';
 import { QUANTIDADE_MAXIMA } from './item-catalogo.dto.js';
 import { MovimentacaoRegistradaDto } from './movimentacao-estoque.dto.js';
 import { ResolverItemDto } from './resolucao.dto.js';
@@ -25,10 +26,21 @@ export class ItemContadoDto extends OmitType(ResolverItemDto, ['quantidade']) {
   @Min(0)
   @Max(QUANTIDADE_MAXIMA)
   quantidade: number;
+
+  /**
+   * Opcional. Com validades diferentes, o mesmo item aparece em várias linhas,
+   * que se somam. As validades contadas passam a ser o quadro do item.
+   * @example '2027-01-10'
+   */
+  @DataOpcional()
+  validade?: string | null;
 }
 
 export class InventariarEstoqueDto {
-  /** Um item, um grupo ou a dispensa inteira. Cada item aparece uma vez. */
+  /**
+   * Um item, um grupo ou a dispensa inteira. Cada item aparece uma vez por
+   * validade.
+   */
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(500)

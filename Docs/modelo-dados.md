@@ -43,6 +43,7 @@ erDiagram
     itens_lista ||--o{ reservas : "reserva"
     reservas ||--o{ movimentacoes_estoque : "gera"
     motivos_estoque ||--o{ movimentacoes_estoque : "explica"
+    movimentacoes_estoque ||--o{ validades_movimentacao : "informa"
 
     itens_patrimonio ||--o{ movimentacoes_patrimonio : "movimenta"
     motivos_patrimonio ||--o{ movimentacoes_patrimonio : "explica"
@@ -118,6 +119,7 @@ erDiagram
         varchar nome UK
         int unidade_base_id FK
         numeric estoque_minimo
+        int alerta_vencimento_dias
     }
     item_apelidos {
         int id PK
@@ -146,6 +148,15 @@ erDiagram
         int motivo_id FK
         int reserva_id FK
         int usuario_id FK
+    }
+    validades_movimentacao {
+        bigint movimentacao_id PK
+        date validade PK
+        numeric quantidade
+    }
+    parametros {
+        int id PK
+        int alerta_vencimento_dias
     }
     listas {
         int id PK
@@ -244,7 +255,15 @@ erDiagram
   - os itens fora da lista não mudam, e a resposta mostra quais ainda têm saldo. Num inventário completo (`zerarNaoInformados`), eles ficam com saldo zero;
   - é tudo ou nada: com um item não reconhecido ou repetido, nenhum é gravado, e a resposta aponta todos os problemas.
 - **`motivos_estoque`**: por que o item entrou ou saiu (`Compra`, `Vencido`). A lista vem do seed. O motivo é opcional: sem ele, a baixa vale como `Consumo` e a entrada fica como não informada (nulo).
-- **Acesso ao estoque:** `ADMIN` e `OPERADOR` consultam, registram entradas e baixas e fazem inventários.
+- **`validades_movimentacao`**: as validades informadas, na unidade base (issue #36). Opcionais, só na `ENTRADA` (uma) e no `INVENTARIO` (uma por data). O que não tem linha aqui entrou ou foi contado sem validade. A baixa e a reserva não informam lote. Uma validade já passada é aceita e aparece como vencida.
+  - **Contagem com validades:** o mesmo item vem em várias linhas, uma por data, que se somam. A diferença é lançada sobre o total, e as validades contadas passam a ser o quadro do item;
+  - linhas do mesmo item em unidades diferentes (`2 caixas` e `3 un`) guardam como informado o total na unidade base.
+- **Vencimentos** (`GET /vencimentos-estoque`): o que resta de cada validade de um item ativo, com os dias para vencer e a situação: `VENCIDO` (a data passou) ou `VENCENDO` (faltam o prazo ou menos; 0 = vence hoje). "Hoje" é o dia em São Paulo. Item sem validade informada não aparece.
+- **Prazo do alerta:** `itens_catalogo.alerta_vencimento_dias`, quando preenchido, vale no lugar do prazo global (`parametros`). Os dois vão de 0 a 365 dias.
+- **Acesso ao estoque:** `ADMIN` e `OPERADOR` consultam, registram entradas e baixas, fazem inventários, informam validades e consultam os vencimentos. Só `ADMIN` altera os prazos do alerta.
+
+### Parâmetros
+- **`parametros`**: ajustes que o `ADMIN` altera sem mexer no código (`PATCH /parametros`). Uma linha só (`id = 1`), criada pela migration. Por enquanto, só o prazo global do alerta de vencimento (padrão: 7 dias). Cada alteração vai para a auditoria.
 
 ### Listas de necessidades
 - **`listas`**: uma barraquinha ou evento. `ABERTA` → `ENCERRADA` ou `CANCELADA`. Só a lista aberta muda.
@@ -295,6 +314,17 @@ patrimônio disponível  = total − Σ emprestimos_item em aberto
 
 Movimentações do tipo `RESERVA` e `LIBERACAO` são só registro (auditoria). Não alteram o estoque físico.
 
+### O que resta de cada validade
+
+Também é calculado, nunca gravado ([`validades.ts`](../src/dispensa/validades.ts)). O estoque físico é repartido entre as validades supondo que sai primeiro o que não tem data e, depois, o que vence primeiro. Assim o alerta erra para mais, o que é o mais prudente para comida. Da movimentação mais antiga para a mais recente:
+
+- `ENTRADA`: soma à sua validade, ou ao que não tem data;
+- `BAIXA`: consome o que não tem data e, depois, a validade mais próxima. O que passar do que consta vira uma falta, descontada do que entrar depois;
+- `INVENTARIO` com validades: o quadro passa a ser o contado de cada data, e o resto do total fica sem data. A falta é zerada;
+- `INVENTARIO` sem validades: só a diferença. O que sobrou fica sem data, e o que faltou sai como numa baixa.
+
+Ex.: entraram 10 kg de arroz sem data e 5 kg com validade em 10/01; com saldo de 8 kg, restam 5 kg com validade em 10/01 e 3 kg sem data.
+
 Para 3 usuários e poucos milhares de movimentações, as somas são instantâneas. Se um dia ficarem lentas, dá para manter um saldo gravado, atualizado na mesma transação.
 
 ## Regras garantidas pelo banco
@@ -306,12 +336,14 @@ Para 3 usuários e poucos milhares de movimentações, as somas são instantâne
 | Devolução prevista depois do empréstimo; devolução registrada com o usuário | `CHECK` nas datas e em `devolvido_em` / `devolucao_registrada_por_id` |
 | Quantidades e fatores positivos | `CHECK (> 0)`, exceto a diferença das contagens da dispensa |
 | Movimentação da dispensa: motivo só em entrada e baixa; quantidade contada só na contagem | `CHECK` em `movimentacoes_estoque` |
+| Uma linha por validade em cada movimentação; prazos do alerta entre 0 e 365 dias | Chave primária de `validades_movimentacao`; `CHECK` em `itens_catalogo` e `parametros` |
+| Parâmetros numa linha só | `CHECK (id = 1)` |
 | Movimentação do patrimônio: sinal conforme o tipo; motivo só em entrada e saída; quantidade contada só na contagem | `CHECK` em `movimentacoes_patrimonio` |
 | Telefone só com dígitos | `CHECK (telefone ~ '^[0-9]{10,15}$')` |
 | Apelidos normalizados | `CHECK (apelido = lower(btrim(apelido)))` |
 | Embalagem sem fator fixo; demais com fator | `CHECK` em `unidades` |
 | Lista aberta ⇔ sem data de encerramento; reserva ativa ⇔ sem data de finalização | `CHECK` |
-| Histórico protegido | FKs com `RESTRICT` (exceto apelidos, conversões e itens de lista, que acompanham o pai) |
+| Histórico protegido | FKs com `RESTRICT` (exceto apelidos, conversões, itens de lista e validades, que acompanham o pai) |
 
 > As `CHECK` constraints ficam escritas à mão nas migrations, porque o `schema.prisma` não as representa. O Prisma não tenta removê-las nas migrations seguintes.
 

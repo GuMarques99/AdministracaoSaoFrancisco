@@ -39,6 +39,7 @@ const movimentacao = (extra: object = {}): MovimentacaoEstoqueDetalhada =>
     quantidadeInformada: new Prisma.Decimal(2),
     unidadeInformada: PACOTE,
     observacao: null,
+    validades: [],
     usuario: { id: 7, nome: 'Operador' },
     criadoEm: new Date(0),
     ...extra,
@@ -101,6 +102,7 @@ describe('MovimentacoesEstoqueService', () => {
     tipo: 'ENTRADA' | 'BAIXA',
     motivoId?: number | null,
     ator = ATOR,
+    validade?: string,
   ) =>
     servico.registrar(ator, {
       tipo,
@@ -108,6 +110,7 @@ describe('MovimentacoesEstoqueService', () => {
       item: 'arroz',
       quantidade: 2,
       unidade: 'pacotes',
+      validade,
     });
   const gravou = (dados: object) =>
     expect(tx.movimentacaoEstoque.create).toHaveBeenCalledWith(
@@ -132,6 +135,22 @@ describe('MovimentacoesEstoqueService', () => {
       usuarioId: 7,
       observacao: null,
     });
+  });
+
+  it('entrada com validade: grava a data com a quantidade na unidade base', async () => {
+    await registrar('ENTRADA', null, ATOR, '2027-01-10');
+    gravou({
+      validades: {
+        create: { validade: new Date('2027-01-10T00:00:00Z'), quantidade: 10 },
+      },
+    });
+  });
+
+  it('baixa com validade: recusa sem gravar', async () => {
+    await expect(registrar('BAIXA', null, ATOR, '2027-01-10')).rejects.toThrow(
+      ErroValidacao,
+    );
+    nadaGravado();
   });
 
   it('baixa acima do saldo: aceita e sinaliza', async () => {

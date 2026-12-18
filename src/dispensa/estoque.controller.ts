@@ -21,6 +21,8 @@ import {
 } from './movimentacao-estoque.dto.js';
 import { MovimentacoesEstoqueService } from './movimentacoes-estoque.service.js';
 import { SaldoEstoqueDto } from './saldo-estoque.dto.js';
+import { FiltroVencimentosDto, VencimentoDto } from './vencimento.dto.js';
+import { VencimentosService } from './vencimentos.service.js';
 
 // Sem @Papeis: ADMIN e OPERADOR registram o dia a dia.
 // Sem PATCH nem DELETE: o histórico não é alterado.
@@ -32,6 +34,7 @@ export class EstoqueController {
     private readonly estoque: EstoqueService,
     private readonly movimentacoes: MovimentacoesEstoqueService,
     private readonly inventarios: InventariosEstoqueService,
+    private readonly vencimentos: VencimentosService,
   ) {}
 
   @Get('estoque')
@@ -66,6 +69,21 @@ export class EstoqueController {
     return this.movimentacoes.extrato(itemId);
   }
 
+  @Get('vencimentos-estoque')
+  @ApiOperation({
+    summary: 'O que está perto de vencer ou já venceu',
+    description:
+      'O que resta de cada validade, supondo que sai primeiro o que não tem data e, ' +
+      'depois, o que vence primeiro. Aparece quando faltam `alertaVencimentoDias` ' +
+      'ou menos para vencer: o prazo do item ou, sem ele, o global (GET /parametros). ' +
+      'Item sem validade informada não aparece.',
+  })
+  listarVencimentos(
+    @Query() filtro: FiltroVencimentosDto,
+  ): Promise<VencimentoDto[]> {
+    return this.vencimentos.listar(filtro);
+  }
+
   @Get('motivos-estoque')
   @ApiOperation({ summary: 'Lista os motivos de entrada e de baixa' })
   listarMotivos(): Promise<MotivoEstoqueDto[]> {
@@ -88,7 +106,8 @@ export class EstoqueController {
   @ApiOperation({
     summary: 'Registra uma entrada ou uma baixa',
     description:
-      'Ex.: BAIXA de 2 "pacotes" de "arroz". Uma baixa acima do saldo é aceita: o ' +
+      'Ex.: BAIXA de 2 "pacotes" de "arroz". A `validade` é opcional e só vale na ' +
+      'ENTRADA; uma data já passada é aceita. Uma baixa acima do saldo é aceita: o ' +
       'saldo fica negativo e `saldo.precisaAcerto` vem true. Responde 404 ou 422 se o ' +
       'item, a unidade ou a conversão não forem reconhecidos, e 409 se o item estiver ' +
       'excluído ou o motivo não for mais usado.',
@@ -105,7 +124,8 @@ export class EstoqueController {
   @ApiOperation({
     summary: 'Registra um inventário: um item, um grupo ou a dispensa inteira',
     description:
-      'Informe o que foi encontrado, e o sistema lança a diferença. Os itens fora da ' +
+      'Informe o que foi encontrado, e o sistema lança a diferença. Com validades, o ' +
+      'mesmo item vem em várias linhas, uma por data, que se somam. Os itens fora da ' +
       'lista não mudam e voltam em `naoInformados`; com `zerarNaoInformados`, ficam com ' +
       'saldo zero. Tudo ou nada: se algum item não for reconhecido, responde 400 com a ' +
       'lista de problemas e não grava nenhum.',

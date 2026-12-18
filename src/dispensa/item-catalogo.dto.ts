@@ -5,6 +5,7 @@ import {
   ArrayMaxSize,
   IsArray,
   IsIn,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -20,6 +21,7 @@ import { IdValido } from '../common/id.decorator.js';
 import { SITUACOES, type Situacao } from '../common/situacao.js';
 import { normalizarTermo } from '../common/texto.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { ALERTA_VENCIMENTO_MAXIMO } from '../parametros/parametros.dto.js';
 import { resumirUnidade, UnidadeResumoDto } from './unidade.dto.js';
 
 /** Tetos contra erro de digitação; bem abaixo do limite das colunas. */
@@ -69,6 +71,16 @@ export class CriarItemCatalogoDto {
   estoqueMinimo?: number | null;
 
   /**
+   * Com quantos dias de antecedência avisar do vencimento. Vazio = o prazo
+   * global (GET /parametros). Ex.: hortifrúti, 2 dias. @example 2
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(ALERTA_VENCIMENTO_MAXIMO)
+  alertaVencimentoDias?: number | null;
+
+  /**
    * Outras formas de chamar o item (sinônimos, plural). O nome entra
    * automaticamente. Acentos e maiúsculas são ignorados.
    * @example ['arroz branco', 'arroz agulhinha']
@@ -91,7 +103,8 @@ export class CriarItemCatalogoDto {
 
 /**
  * Só os campos enviados são alterados. `apelidos` e `conversoes`, se enviados,
- * substituem a lista inteira. `estoqueMinimo: null` limpa o campo.
+ * substituem a lista inteira. `estoqueMinimo` e `alertaVencimentoDias` nulos
+ * limpam o campo.
  */
 export class AtualizarItemCatalogoDto extends PartialType(
   CriarItemCatalogoDto,
@@ -126,6 +139,8 @@ export class ItemCatalogoDto {
   unidadeBase: UnidadeResumoDto;
   /** Na unidade base. @example 10 */
   estoqueMinimo: number | null;
+  /** Dias de antecedência do alerta de vencimento. null = o prazo global. @example 2 */
+  alertaVencimentoDias: number | null;
   /** Além do próprio nome, normalizados. @example ['arroz agulhinha', 'arroz branco'] */
   apelidos: string[];
   conversoes: ConversaoDto[];
@@ -154,6 +169,7 @@ export function paraItemCatalogoDto(
     nome: item.nome,
     unidadeBase: resumirUnidade(item.unidadeBase),
     estoqueMinimo: item.estoqueMinimo?.toNumber() ?? null,
+    alertaVencimentoDias: item.alertaVencimentoDias,
     apelidos: item.apelidos.map((a) => a.apelido).filter((a) => a !== doNome),
     conversoes: item.conversoes.map((c) => ({
       unidade: resumirUnidade(c.unidade),

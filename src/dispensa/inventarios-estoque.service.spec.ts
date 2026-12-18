@@ -13,6 +13,7 @@ import type { ResolucaoService } from './resolucao.service.js';
 
 const ATOR: Ator = { usuarioId: 7, canal: 'API' };
 const UN = { id: 1, nome: 'Unidade', sigla: 'un' };
+const CX = { id: 2, nome: 'Caixa', sigla: 'cx' };
 const NOMES = ['Refrigerante', 'Tomate', 'Alface', 'Sal'];
 const ITENS = NOMES.map((nome, i) => ({
   id: i + 1,
@@ -30,15 +31,17 @@ describe('InventariosEstoqueService', () => {
     reserva: { findMany: vi.fn() },
   };
   const lancar = vi.fn();
-  const resolver = ({ item, quantidade }: ItemContadoDto) => {
+  // Caixa = 12 unidades.
+  const resolver = ({ item, quantidade, unidade }: ItemContadoDto) => {
     const achado = ITENS.find((i) => i.nome === item);
+    const emCaixas = unidade === 'cx';
     return achado
       ? Promise.resolve({
           item: { id: achado.id, nome: achado.nome },
-          quantidade,
+          quantidade: emCaixas ? quantidade * 12 : quantidade,
           unidadeBase: UN,
           quantidadeInformada: quantidade,
-          unidadeInformada: UN,
+          unidadeInformada: emCaixas ? CX : UN,
         })
       : Promise.reject(
           new NotFoundException(`Item "${item}" não está no catálogo`),
@@ -73,8 +76,14 @@ describe('InventariosEstoqueService', () => {
   /** [item, contada, diferença] de cada linha gravada. */
   const lancadas = () =>
     (lancar.mock.calls as [unknown, Ator, NovaMovimentacaoEstoque][]).map(
-      ([, , m]) => [m.itemId, m.quantidadeContada, Number(m.quantidade)],
+      ([, , m]) => [
+        m.itemId,
+        Number(m.quantidadeContada),
+        Number(m.quantidade),
+      ],
     );
+  const gravada = (i = 0) =>
+    (lancar.mock.calls as [unknown, Ator, NovaMovimentacaoEstoque][])[i][2];
 
   it('um item só: lança a diferença e lista o que não foi contado', async () => {
     const resultado = await servico.registrar(ATOR, {
@@ -113,6 +122,74 @@ describe('InventariosEstoqueService', () => {
     expect(resultado.naoInformados).toEqual([]);
   });
 
+  it('validades: o item em várias linhas soma, e cada data é guardada', async () => {
+    await servico.registrar(ATOR, {
+      itens: [
+        { item: 'Refrigerante', quantidade: 4, validade: '2027-02-01' },
+        { item: 'Tomate', quantidade: 1 },
+        { item: 'Refrigerante', quantidade: 2 },
+        { item: 'Refrigerante', quantidade: 0, validade: '2027-03-01' },
+        { item: 'Refrigerante', quantidade: 3, validade: '2027-01-10' },
+      ],
+    });
+    expect(lancadas()).toEqual([
+      [REFRI.id, 9, -1],
+      [TOMATE.id, 1, -5],
+    ]);
+    const refri = gravada(0);
+    expect(refri).toMatchObject({
+      quantidadeInformada: new Prisma.Decimal(9),
+      unidadeInformadaId: UN.id,
+    });
+    // A data contada com zero não vira linha.
+    expect(refri.validades).toEqual({
+      create: [
+        { validade: new Date('2027-02-01T00:00:00Z'), quantidade: 4 },
+        { validade: new Date('2027-01-10T00:00:00Z'), quantidade: 3 },
+      ].map((v) => ({ ...v, quantidade: new Prisma.Decimal(v.quantidade) })),
+    });
+    expect(gravada(1).validades).toBeUndefined();
+  });
+
+  it('linhas em unidades diferentes: guarda o total na unidade base', async () => {
+    await servico.registrar(ATOR, {
+      itens: [
+        {
+          item: 'Refrigerante',
+          quantidade: 2,
+          unidade: 'cx',
+          validade: '2027-01-10',
+        },
+        { item: 'Refrigerante', quantidade: 5 },
+      ],
+    });
+    expect(lancadas()).toEqual([[REFRI.id, 29, 19]]);
+    expect(gravada()).toMatchObject({
+      quantidadeInformada: new Prisma.Decimal(29),
+      unidadeInformadaId: UN.id,
+    });
+  });
+
+  it('a mesma validade duas vezes: recusa', async () => {
+    const erro = await servico
+      .registrar(ATOR, {
+        itens: [
+          { item: 'Tomate', quantidade: 1, validade: '2027-01-10' },
+          { item: 'Tomate', quantidade: 2, validade: '2027-01-10' },
+        ],
+      })
+      .catch((e: unknown) => e);
+    expect((erro as ErroValidacao).detalhes).toEqual([
+      {
+        campo: 'itens.1',
+        problemas: [
+          'Tomate aparece mais de uma vez com validade 10/01/2027: informe o total numa linha só',
+        ],
+      },
+    ]);
+    expect(lancar).not.toHaveBeenCalled();
+  });
+
   it('problemas: aponta todos de uma vez e não grava nada', async () => {
     const erro = await servico
       .registrar(ATOR, {
@@ -130,7 +207,7 @@ describe('InventariosEstoqueService', () => {
       {
         campo: 'itens.2',
         problemas: [
-          'Refrigerante aparece mais de uma vez: informe o total numa linha só',
+          'Refrigerante aparece mais de uma vez sem validade: informe o total numa linha só',
         ],
       },
     ]);

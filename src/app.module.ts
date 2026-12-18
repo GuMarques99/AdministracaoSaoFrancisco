@@ -11,6 +11,7 @@ import { DispensaModule } from './dispensa/dispensa.module.js';
 import { HealthController } from './health/health.controller.js';
 import { InventarioModule } from './inventario/inventario.module.js';
 import { ListasModule } from './listas/listas.module.js';
+import { ParametrosModule } from './parametros/parametros.module.js';
 import { PessoasModule } from './pessoas/pessoas.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { UsuariosModule } from './usuarios/usuarios.module.js';
@@ -22,6 +23,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     PrismaModule,
     AuditoriaModule,
     AuthModule,
+    ParametrosModule,
     PessoasModule,
     UsuariosModule,
     ChavesModule,
