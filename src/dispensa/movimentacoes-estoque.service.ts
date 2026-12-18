@@ -8,6 +8,7 @@ import {
   AuditoriaService,
   exigirUsuario,
 } from '../auditoria/auditoria.service.js';
+import { paraData } from '../common/data.js';
 import { ErroValidacao } from '../common/erros/erro-validacao.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -85,13 +86,28 @@ export class MovimentacoesEstoqueService {
 
   /**
    * Entrada ou baixa. Não confere o saldo: se sair mais do que consta, o saldo
-   * fica negativo e o retorno avisa que falta um acerto.
+   * fica negativo e o retorno avisa que falta um acerto. A validade só vale na
+   * entrada: na baixa, supõe-se que sai primeiro o que vence primeiro.
    */
   registrar(
     ator: Ator,
-    { tipo, motivoId, observacao, ...informado }: MovimentarEstoqueDto,
+    {
+      tipo,
+      motivoId,
+      validade,
+      observacao,
+      ...informado
+    }: MovimentarEstoqueDto,
   ): Promise<MovimentacaoRegistradaDto> {
     return this.prisma.$transaction(async (tx) => {
+      if (validade && tipo !== 'ENTRADA') {
+        throw new ErroValidacao([
+          {
+            campo: 'validade',
+            problemas: ['A validade só é informada na entrada'],
+          },
+        ]);
+      }
       await travarItens(tx, [informado.item]);
       const { item, quantidade, quantidadeInformada, unidadeInformada } =
         await this.resolucao.resolver(informado, tx);
@@ -103,6 +119,9 @@ export class MovimentacoesEstoqueService {
         quantidade,
         quantidadeInformada,
         unidadeInformadaId: unidadeInformada.id,
+        validades: validade
+          ? { create: { validade: paraData(validade), quantidade } }
+          : undefined,
         observacao,
       });
       const [saldo] = await consultarSaldos(tx, { id: item.id });

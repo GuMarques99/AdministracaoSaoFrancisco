@@ -8,6 +8,7 @@ import {
   AuditoriaService,
   exigirUsuario,
 } from '../auditoria/auditoria.service.js';
+import { paraData } from '../common/data.js';
 import { ErroValidacao } from '../common/erros/erro-validacao.js';
 import { MovimentacoesEstoqueService } from '../dispensa/movimentacoes-estoque.service.js';
 import { ResolucaoService } from '../dispensa/resolucao.service.js';
@@ -19,7 +20,6 @@ import {
   ENTIDADE_LISTA,
   exigirAberta,
   gravarLiberacoes,
-  paraData,
   resolverTodos,
   travarLista,
 } from './lista-comum.js';

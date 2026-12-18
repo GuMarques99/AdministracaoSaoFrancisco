@@ -6,12 +6,10 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
-  IsISO8601,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
-  Matches,
   Max,
   MaxLength,
   Min,
@@ -19,6 +17,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Aparar } from '../common/aparar.decorator.js';
+import { DataOpcional } from '../common/data.js';
 import { QUANTIDADE_MAXIMA } from '../dispensa/item-catalogo.dto.js';
 import { ResolverItemDto } from '../dispensa/resolucao.dto.js';
 import { StatusLista } from '../generated/prisma/client.js';
@@ -26,16 +25,6 @@ import { StatusLista } from '../generated/prisma/client.js';
 /** Texto livre opcional, que aceita null para limpar. */
 const TextoOpcional = (tamanho = 500) =>
   applyDecorators(Aparar(), IsOptional(), IsString(), MaxLength(tamanho));
-
-/** Só a data, sem hora: o dia do evento. */
-const DataOpcional = () =>
-  applyDecorators(
-    IsOptional(),
-    Matches(/^\d{4}-\d{2}-\d{2}$/, {
-      message: '$property deve ser uma data (ex.: 2026-12-20)',
-    }),
-    IsISO8601({ strict: true }, { message: '$property não é uma data válida' }),
-  );
 
 /** Uma linha da lista: "5 pacotes de arroz". */
 export class ItemNecessarioDto extends ResolverItemDto {

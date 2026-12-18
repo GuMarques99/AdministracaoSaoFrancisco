@@ -93,6 +93,8 @@ O prompt gerado na conversa ".NET vs Node" serviu apenas de contexto. Ele contra
 - **Baixa acima do saldo:** é aceita e sinalizada, como no patrimônio. Substitui o que previa a issue #9. Decidido em 17/12/2026.
 - **Baixa e inventário convivem:** cada gasto pode ser uma baixa avulsa, sem inventariar de novo. Quando não se sabe quanto foi consumido, perdido ou jogado fora, conta-se o que sobrou, de um item, de um grupo ou da dispensa inteira, e o sistema lança a diferença. Decidido em 17/12/2026.
 - **Motivo opcional:** Compra, Doação recebida, Consumo, Vencido e Estragado. Sem motivo, a baixa vale como Consumo e a entrada fica como não informada. Decidido em 17/12/2026.
+- **Validade (issue #36):** opcional na entrada e na contagem; a baixa e a reserva não escolhem lote. O que resta de cada validade é calculado, supondo que sai primeiro o que não tem data e, depois, o que vence primeiro: o alerta erra para mais. Na contagem, o mesmo item vem em várias linhas, uma por validade, e as validades contadas passam a ser o quadro do item. Uma validade já vencida é aceita. Decidido em 18/12/2026.
+- **Alerta de vencimento:** prazo global em dias, alterado pelo `ADMIN` na tabela `parametros`, e prazo opcional por item, que vale no lugar do global. `ADMIN` e `OPERADOR` informam validades e consultam os vencimentos. Decidido em 18/12/2026.
 
 ### 4.4 Reserva Dispensa x Lista ✅ DECIDIDO
 - Separar **quantidade disponível** de **quantidade reservada**.
@@ -120,7 +122,8 @@ O prompt gerado na conversa ".NET vs Node" serviu apenas de contexto. Ele contra
 | Pessoas | `pessoas` |
 | Unidades | `unidades`, `unidade_apelidos` |
 | Chaves | `molhos`, `chaves`, `emprestimos_chave` |
-| Dispensa | `itens_catalogo` (unidade base), `item_apelidos`, `item_conversoes`, `movimentacoes_estoque`, `motivos_estoque`, `listas`, `itens_lista`, `reservas` |
+| Dispensa | `itens_catalogo` (unidade base), `item_apelidos`, `item_conversoes`, `movimentacoes_estoque`, `motivos_estoque`, `validades_movimentacao`, `listas`, `itens_lista`, `reservas` |
+| Parâmetros | `parametros` (uma linha) |
 | Inventário | `itens_patrimonio`, `movimentacoes_patrimonio`, `motivos_patrimonio`, `emprestimos_item` |
 
 Detalhamento (colunas, constraints, diagrama e cálculo dos saldos): [modelo-dados.md](modelo-dados.md).

@@ -287,13 +287,16 @@ model EmprestimoChave {
 // =====================================================================
 
 model ItemCatalogo {
-  id            Int      @id @default(autoincrement())
-  nome          String   @unique @db.VarChar(100) // nome canônico. Ex.: Tomate
-  unidadeBaseId Int      @map("unidade_base_id")
-  estoqueMinimo Decimal? @map("estoque_minimo") @db.Decimal(12, 3)
-  ativo         Boolean  @default(true)
-  criadoEm      DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
-  atualizadoEm  DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+  id                   Int      @id @default(autoincrement())
+  nome                 String   @unique @db.VarChar(100) // nome canônico. Ex.: Tomate
+  unidadeBaseId        Int      @map("unidade_base_id")
+  estoqueMinimo        Decimal? @map("estoque_minimo") @db.Decimal(12, 3)
+  // Com quantos dias de antecedência avisar do vencimento. Nulo = o prazo
+  // global (parametros).
+  alertaVencimentoDias Int?     @map("alerta_vencimento_dias")
+  ativo                Boolean  @default(true)
+  criadoEm             DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm         DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
 
   unidadeBase   Unidade               @relation(fields: [unidadeBaseId], references: [id], onDelete: Restrict)
   apelidos      ItemApelido[]
@@ -364,17 +367,46 @@ model MovimentacaoEstoque {
   observacao          String?
   criadoEm            DateTime         @default(now()) @map("criado_em") @db.Timestamptz(3)
 
-  item             ItemCatalogo   @relation(fields: [itemId], references: [id], onDelete: Restrict)
-  unidadeInformada Unidade?       @relation(fields: [unidadeInformadaId], references: [id], onDelete: Restrict)
-  motivo           MotivoEstoque? @relation(fields: [motivoId], references: [id], onDelete: Restrict)
-  reserva          Reserva?       @relation(fields: [reservaId], references: [id], onDelete: Restrict)
-  usuario          Usuario        @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  item             ItemCatalogo           @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  unidadeInformada Unidade?               @relation(fields: [unidadeInformadaId], references: [id], onDelete: Restrict)
+  motivo           MotivoEstoque?         @relation(fields: [motivoId], references: [id], onDelete: Restrict)
+  reserva          Reserva?               @relation(fields: [reservaId], references: [id], onDelete: Restrict)
+  usuario          Usuario                @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  validades        ValidadeMovimentacao[]
 
   @@index([itemId, tipo])
   @@index([motivoId])
   @@index([reservaId])
   @@index([criadoEm])
   @@map("movimentacoes_estoque")
+}
+
+// Validades informadas numa ENTRADA (uma) ou numa contagem (uma por data).
+// O que não tem linha aqui entrou ou foi contado sem validade. O que resta de
+// cada validade é calculado (ver Docs/modelo-dados.md), nunca gravado.
+model ValidadeMovimentacao {
+  movimentacaoId BigInt   @map("movimentacao_id")
+  validade       DateTime @db.Date
+  quantidade     Decimal  @db.Decimal(12, 3) // na unidade base, > 0
+
+  movimentacao MovimentacaoEstoque @relation(fields: [movimentacaoId], references: [id], onDelete: Cascade)
+
+  @@id([movimentacaoId, validade])
+  @@map("validades_movimentacao")
+}
+
+// =====================================================================
+// Parâmetros (uma linha só, id = 1, criada pela migration)
+// =====================================================================
+
+model Parametros {
+  id                   Int      @id @default(1)
+  // Com quantos dias de antecedência avisar do vencimento, quando o item não
+  // tem prazo próprio.
+  alertaVencimentoDias Int      @default(7) @map("alerta_vencimento_dias")
+  atualizadoEm         DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  @@map("parametros")
 }
 
 // =====================================================================

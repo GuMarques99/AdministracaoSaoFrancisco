@@ -80,12 +80,6 @@ export function exigirAberta({ nome, status }: ListaDto): void {
   }
 }
 
-/** "2026-12-20" → a data no banco (coluna date). undefined = não informada. */
-export function paraData(texto: string | null | undefined) {
-  if (texto === undefined) return undefined;
-  return texto === null ? null : new Date(`${texto}T00:00:00Z`);
-}
-
 /**
  * Resolve várias linhas de uma vez e junta todos os problemas, para o
  * operador corrigir tudo de uma vez. Cada item só pode aparecer uma vez.

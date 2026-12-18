@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { Aparar } from '../common/aparar.decorator.js';
+import { DataOpcional, textoDaData } from '../common/data.js';
 import { IdValido } from '../common/id.decorator.js';
 import {
   type MotivoEstoque,
@@ -32,6 +33,13 @@ export class MovimentarEstoqueDto extends ResolverItemDto {
   @IsOptional()
   @IdValido()
   motivoId?: number | null;
+
+  /**
+   * Só na ENTRADA, e opcional. Uma data já passada é aceita e aparece como
+   * vencida. @example null
+   */
+  @DataOpcional()
+  validade?: string | null;
 
   /** @example 'Almoço da catequese' */
   @Aparar()
@@ -69,6 +77,13 @@ export class MotivoEstoqueDto {
   tipo: TipoMovimentacao;
 }
 
+export class ValidadeDto {
+  /** @example '2027-01-10' */
+  validade: string;
+  /** Na unidade base. @example 5 */
+  quantidade: number;
+}
+
 export class MovimentacaoEstoqueDto {
   /** @example 1 */
   id: number;
@@ -91,6 +106,11 @@ export class MovimentacaoEstoqueDto {
    */
   quantidadeInformada: number | null;
   unidadeInformada: UnidadeResumoDto | null;
+  /**
+   * Validades informadas: uma na entrada, uma por data na contagem. O que
+   * não aparece aqui entrou ou foi contado sem validade.
+   */
+  validades: ValidadeDto[];
   observacao: string | null;
   registradoPor: UsuarioResumoDto;
   criadoEm: Date;
@@ -111,6 +131,7 @@ export const DETALHES_MOVIMENTACAO_ESTOQUE = {
   motivo: true,
   unidadeInformada: true,
   usuario: SELECAO_USUARIO,
+  validades: { orderBy: { validade: 'asc' } },
 } satisfies Prisma.MovimentacaoEstoqueInclude;
 
 export type MovimentacaoEstoqueDetalhada =
@@ -131,6 +152,10 @@ export function paraMovimentacaoEstoqueDto(
     quantidadeContada: m.quantidadeContada?.toNumber() ?? null,
     quantidadeInformada: m.quantidadeInformada?.toNumber() ?? null,
     unidadeInformada: m.unidadeInformada && resumirUnidade(m.unidadeInformada),
+    validades: m.validades.map((v) => ({
+      validade: textoDaData(v.validade),
+      quantidade: v.quantidade.toNumber(),
+    })),
     observacao: m.observacao,
     registradoPor: m.usuario,
     criadoEm: m.criadoEm,
