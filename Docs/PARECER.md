@@ -82,6 +82,9 @@ O prompt gerado na conversa ".NET vs Node" serviu apenas de contexto. Ele contra
 - Cada item tem **apelidos/sinônimos** que levam ao item canônico: "tomate longa-vida", "tomate italiano" e "tomate" → **Tomate**.
 - **Edição do catálogo:** só `ADMIN`; `OPERADOR` consulta. Decidido em 17/12/2026.
 - **Carga inicial:** não será manual. Entra pelo seed ou por SQL, com a lista definida em conjunto na issue #30. Decidido em 17/12/2026.
+- **Carga pelo seed**, que fica versionado por enquanto e sai antes da versão final. A #30 carrega os itens básicos; a lista completa de unidades, apelidos e itens será montada na issue #33. Decidido em 17/12/2026.
+- **Item vendido em mais de um tamanho:** uma unidade base e um tamanho padrão por embalagem (arroz em kg, pacote = 5 kg). Outros tamanhos são informados na unidade base (`1 kg`). Decidido em 17/12/2026.
+- **Limpeza e descartáveis** entram na dispensa. Decidido em 17/12/2026.
 - A busca aproximada (`pg_trgm`) fica como **fallback opcional**. A resolução principal é pela tabela de sinônimos.
 
 ### 4.3 Estoque como histórico de movimentações ✅ DECIDIDO

@@ -306,7 +306,7 @@ Para 3 usuários e poucos milhares de movimentações, as somas são instantâne
 
 `npm run db:seed` (idempotente: pode rodar várias vezes):
 - **Unidades canônicas e apelidos**: definidos em [`prisma/seed/unidades.ts`](../prisma/seed/unidades.ts).
-- **Catálogo da dispensa**: definido em [`prisma/seed/catalogo.ts`](../prisma/seed/catalogo.ts). Por enquanto é uma amostra; a lista real será definida na issue #30. O seed só acrescenta: cria o que falta e mantém o que já está no banco.
+- **Catálogo da dispensa**: definido em [`prisma/seed/catalogo.ts`](../prisma/seed/catalogo.ts). Por enquanto tem os itens básicos (grãos, laticínios, hortifrúti, bebidas, limpeza e descartáveis); a lista completa será montada na issue #33. O seed só acrescenta: cria o que falta e mantém o que já está no banco. O estoque mínimo, se informado, só vale na criação do item.
 - **Motivos da dispensa**: definidos em [`prisma/seed/motivos-estoque.ts`](../prisma/seed/motivos-estoque.ts). Funcionam como os do patrimônio.
 - **Motivos do patrimônio**: definidos em [`prisma/seed/motivos-patrimonio.ts`](../prisma/seed/motivos-patrimonio.ts). Um motivo retirado da lista fica inativo, sem sumir do histórico.
 - **Usuários**: lidos de `prisma/seed/usuarios.json`, que **não vai para o Git** (o repositório é público). Modelo: [`usuarios.example.json`](../prisma/seed/usuarios.example.json).
