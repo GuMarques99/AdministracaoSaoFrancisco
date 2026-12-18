@@ -237,7 +237,8 @@ erDiagram
 - **`movimentacoes_estoque`**: histórico de tudo o que acontece com o estoque. Guarda a quantidade convertida para a unidade base e também como o usuário informou (`2 pacotes`). Só recebe linhas novas; um erro se corrige com outra movimentação ou com uma contagem. A ordem é a do registro (`id`).
   - `ENTRADA` e `BAIXA`: o dia a dia. A falta de saldo **não** impede a baixa, nem o uso do que está reservado: o item já saiu. O disponível fica negativo, e o item aparece como "precisa de acerto";
   - `INVENTARIO`: uma contagem. Informa-se o que foi encontrado (`quantidade_contada`), **incluindo o reservado**, e o sistema grava em `quantidade` a diferença, que pode ser negativa ou zero. Também é assim que se registra o estoque inicial;
-  - `RESERVA` e `LIBERACAO`: geradas pelas listas (issue #10).
+  - `RESERVA` e `LIBERACAO`: geradas pelas listas. Só registram: não mudam o estoque físico;
+  - as linhas geradas pelas listas (liberações e baixas do encerramento) não têm `quantidade_informada`: só a reserva guarda como o usuário informou.
 - **Inventário**: pode ser de um item, de um grupo ou da dispensa inteira, sempre numa operação só:
   - não é preciso dar baixa do que se perdeu: conta-se o que sobrou;
   - os itens fora da lista não mudam, e a resposta mostra quais ainda têm saldo. Num inventário completo (`zerarNaoInformados`), eles ficam com saldo zero;
@@ -246,9 +247,21 @@ erDiagram
 - **Acesso ao estoque:** `ADMIN` e `OPERADOR` consultam, registram entradas e baixas e fazem inventários.
 
 ### Listas de necessidades
-- **`listas`**: uma barraquinha ou evento. `ABERTA` → `ENCERRADA` ou `CANCELADA`.
-- **`itens_lista`**: o que a lista precisa (um registro por item).
-- **`reservas`**: quantidade da dispensa separada para um item da lista. `ATIVA` → `CONSUMIDA` (virou baixa) ou `LIBERADA` (voltou ao disponível).
+- **`listas`**: uma barraquinha ou evento. `ABERTA` → `ENCERRADA` ou `CANCELADA`. Só a lista aberta muda.
+- **`itens_lista`**: o que a lista precisa (um registro por item), informado como na dispensa (`5 pacotes de arroz`) e guardado na unidade base. A criação com vários itens é tudo ou nada.
+- **`reservas`**: quantidade da dispensa separada para um item da lista. `ATIVA` → `CONSUMIDA` (virou baixa) ou `LIBERADA` (voltou ao disponível). Cada reserva gera uma movimentação `RESERVA`, e cada liberação, uma `LIBERACAO`.
+- **Reserva** (decidido em 17/12/2026):
+  - não passa do que falta na lista (necessária − reservado). Para reservar mais, aumenta-se a quantidade necessária;
+  - acima do disponível, é recusada e a resposta informa o disponível. Com `forcar`, é aceita: o disponível fica negativo e o item aparece como "precisa de acerto".
+- **Liberação parcial**: quando a quantidade necessária cai abaixo do reservado, o excedente é liberado, a começar pelas reservas mais recentes. A última alcançada pode ser liberada só em parte: ela continua ativa, com o que sobrou.
+- **Encerramento**: por padrão, tudo o que está reservado vira baixa (motivo `Consumo`). Por item, pode-se informar quanto foi consumido:
+  - menos que o reservado: o que sobrou é liberado, pela mesma regra da liberação parcial;
+  - mais que o reservado: o excedente também vira baixa, porque o item já foi usado. Num item sem reserva, o consumo gera uma reserva já `CONSUMIDA`, para ficar ligado à lista;
+  - é tudo ou nada: com um item não reconhecido, repetido ou fora da lista, nada é gravado.
+- **Cancelamento**: libera todas as reservas.
+- Um item só sai da lista se nunca teve reserva: as reservas ficam no histórico.
+- **Acesso:** `ADMIN` e `OPERADOR` criam, alteram, reservam, encerram e cancelam.
+- **Concorrência:** cada operação trava a lista e, quando mexe no disponível, os itens (nessa ordem).
 
 ### Inventário de itens (patrimônio)
 - **`itens_patrimonio`**: equipamentos, móveis e utensílios. A quantidade não fica gravada no item: é a soma das movimentações (`Cadeira plástica`: 50; `Projetor`: 1).
@@ -274,7 +287,7 @@ estoque físico (item)  = Σ ENTRADA − Σ BAIXA + Σ INVENTARIO   (movimentaco
 reservado (item)       = Σ reservas ATIVAS            (reservas → itens_lista)
 disponível (item)      = estoque físico − reservado
 
-extrato da lista       = por item: necessária x reservada → o que falta
+extrato da lista       = por item: necessária x reservado → falta; consumido = Σ baixas das reservas
 
 patrimônio total       = Σ variacao                   (movimentacoes_patrimonio)
 patrimônio disponível  = total − Σ emprestimos_item em aberto

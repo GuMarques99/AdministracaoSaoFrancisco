@@ -10,6 +10,7 @@ import { validateEnv } from './config/env.validation.js';
 import { DispensaModule } from './dispensa/dispensa.module.js';
 import { HealthController } from './health/health.controller.js';
 import { InventarioModule } from './inventario/inventario.module.js';
+import { ListasModule } from './listas/listas.module.js';
 import { PessoasModule } from './pessoas/pessoas.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { UsuariosModule } from './usuarios/usuarios.module.js';
@@ -26,6 +27,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     ChavesModule,
     InventarioModule,
     DispensaModule,
+    ListasModule,
   ],
   controllers: [HealthController],
   providers: [
