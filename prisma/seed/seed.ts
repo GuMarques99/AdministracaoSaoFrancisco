@@ -58,7 +58,13 @@ async function seedCatalogo(): Promise<void> {
     return id;
   };
 
-  for (const { nome, unidadeBase, apelidos, conversoes } of CATALOGO) {
+  for (const {
+    nome,
+    unidadeBase,
+    apelidos,
+    conversoes,
+    estoqueMinimo,
+  } of CATALOGO) {
     const unidadeBaseId = idDaUnidade(unidadeBase);
     const termos = [...new Set([nome, ...apelidos].map(normalizarTermo))];
 
@@ -69,7 +75,9 @@ async function seedCatalogo(): Promise<void> {
       });
       const item =
         existente?.item ??
-        (await tx.itemCatalogo.create({ data: { nome, unidadeBaseId } }));
+        (await tx.itemCatalogo.create({
+          data: { nome, unidadeBaseId, estoqueMinimo },
+        }));
       if (item.unidadeBaseId !== unidadeBaseId) {
         console.warn(`⚠ ${nome}: unidade base diferente no banco; mantido`);
         return;

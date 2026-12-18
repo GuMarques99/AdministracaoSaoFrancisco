@@ -21,8 +21,8 @@ describe('CATALOGO', () => {
   });
 
   it.each(CATALOGO.map((i) => [i.nome, i] as const))(
-    '%s: unidades existentes e conversões válidas',
-    (_nome, { unidadeBase, conversoes }) => {
+    '%s: unidades existentes, conversões e mínimo válidos',
+    (_nome, { unidadeBase, conversoes, estoqueMinimo }) => {
       const problemas = problemasNasConversoes({
         unidadeBase: unidade(unidadeBase),
         conversoes: Object.entries(conversoes).map(([sigla, fator]) => ({
@@ -33,6 +33,9 @@ describe('CATALOGO', () => {
       expect(problemas).toEqual([]);
       for (const fator of Object.values(conversoes)) {
         expect(Number(fator)).toBeGreaterThan(0);
+      }
+      if (estoqueMinimo !== undefined) {
+        expect(Number(estoqueMinimo)).toBeGreaterThanOrEqual(0);
       }
     },
   );
